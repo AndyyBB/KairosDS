@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../api/client';
+import { nombrePropio } from '../../utils/texto';
 import { erroresCampos, primerError } from '../../api/errores';
 import Aviso, { useMensajeFlash } from '../../components/Aviso';
 import { SelectorUsuario } from '../../components/Selectores';
@@ -48,12 +49,19 @@ export default function UsuarioForm({ modo = 'registrar' }) {
   const editando = Boolean(id); // hay un usuario cargado (datos, editar o eliminar)
   const modoEdicion = modo === 'editar';
   const [original, setOriginal] = useState(null);
+  // Presentacion final: el usuario esta inactivo porque su dominio de correo ya no esta permitido.
+  const [porDominio, setPorDominio] = useState(false);
   const soloLectura = modo === 'datos' || modo === 'eliminar';
   // Nombres y apellidos solo se escriben al registrar; despues quedan fijos.
   const datosFijos = soloLectura || modoEdicion;
   const navigate = useNavigate();
 
   const [roles, setRoles] = useState([]);
+  // Presentacion final: dominios de correo permitidos (los administra la cuenta principal).
+  const [dominios, setDominios] = useState([]);
+  useEffect(() => {
+    api.get('/dominios-correo').then((r) => setDominios(r.data.map((d) => d.dominio))).catch(() => setDominios([]));
+  }, []);
   const nombresRef = useRef(null);
   const [form, setForm] = useState(FORM_INICIAL);
   const [mensaje, setMensaje] = useMensajeFlash();
@@ -103,6 +111,7 @@ export default function UsuarioForm({ modo = 'registrar' }) {
           rol_id: u.rol_id,
           activo: u.activo,
         };
+        setPorDominio(Boolean(u.inactivo_por_dominio) && !u.activo);
         setForm(datos);
         setOriginal(datos);
         // HU-33: antes de eliminar se indica si la eliminacion sera definitiva o logica.
@@ -170,8 +179,8 @@ export default function UsuarioForm({ modo = 'registrar' }) {
         return;
       }
       const res = await api.post('/usuarios', {
-        nombres: form.nombres,
-        apellidos: form.apellidos,
+        nombres: nombrePropio(form.nombres),
+        apellidos: nombrePropio(form.apellidos),
         correo_electronico: form.correo_electronico,
         password: form.password,
         rol_id: form.rol_id,
@@ -249,6 +258,7 @@ export default function UsuarioForm({ modo = 'registrar' }) {
               value={form.nombres}
               disabled={datosFijos}
               onChange={(e) => setForm({ ...form, nombres: e.target.value })}
+              onBlur={(e) => setForm((f) => ({ ...f, nombres: nombrePropio(e.target.value) }))}
             />
             {errores.nombres && <p className="text-xs text-red-600 mt-1">{errores.nombres[0]}</p>}
           </div>
@@ -260,6 +270,7 @@ export default function UsuarioForm({ modo = 'registrar' }) {
               value={form.apellidos}
               disabled={datosFijos}
               onChange={(e) => setForm({ ...form, apellidos: e.target.value })}
+              onBlur={(e) => setForm((f) => ({ ...f, apellidos: nombrePropio(e.target.value) }))}
             />
             {errores.apellidos && <p className="text-xs text-red-600 mt-1">{errores.apellidos[0]}</p>}
           </div>
@@ -279,9 +290,9 @@ export default function UsuarioForm({ modo = 'registrar' }) {
             <p className="text-xs text-red-600 mt-1">{errores.correo_electronico[0]}</p>
           ) : (
             !editando && (
-              // Sprint 4: solo se aceptan dominios de correo conocidos o institucionales de la UMSS.
+              // Presentacion final: solo se aceptan los dominios permitidos en el sistema.
               <p className="text-xs text-gray-500 mt-1">
-                Usa un correo de Gmail, Outlook, Hotmail, Yahoo, iCloud, Proton o institucional de la UMSS.
+                Dominios permitidos: {dominios.length ? dominios.map((d) => `@${d}`).join(', ') : 'cargando...'}
               </p>
             )
           )}
@@ -344,6 +355,11 @@ export default function UsuarioForm({ modo = 'registrar' }) {
           </select>
           {!soloLectura && (
             <p className="text-xs text-gray-400 mt-1">Un usuario inactivo no puede iniciar sesión en el sistema.</p>
+          )}
+          {porDominio && (
+            <p className="text-xs text-amber-700 mt-1">
+              Inactivo porque el dominio de su correo no está en la lista de dominios permitidos.
+            </p>
           )}
           {errores.activo && <p className="text-xs text-red-600 mt-1">{errores.activo[0]}</p>}
         </div>

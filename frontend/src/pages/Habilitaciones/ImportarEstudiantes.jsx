@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { readSheet } from 'read-excel-file/browser';
 import api from '../../api/client';
@@ -7,15 +7,17 @@ import { fechaDMA, horaHM } from '../../api/formato';
 import Aviso from '../../components/Aviso';
 import Encabezado from '../../components/Encabezado';
 import Paginacion from '../../components/Paginacion';
-import { CheckIcon } from '../../components/Iconos';
+import { AlertaIcon, CheckIcon } from '../../components/Iconos';
 
 // Presentacion final: "Importar lista de estudiantes" (reemplaza a "Enviar invitaciones").
 // Se elige un examen y se sube un Excel (.xlsx) con el formato valido. Antes de guardar, el
 // sistema revisa todas las filas y muestra una vista previa:
 // - Si alguna fila tiene un error, no se importa nada (hay que corregir el Excel).
 // - Los estudiantes nuevos quedan registrados, inscritos y habilitados en el examen.
-// - Los estudiantes que ya estan registrados son duplicados: no se importan y quedan como
-//   incidencia en la central de riesgos del examen.
+// - Los que ya estan registrados con los MISMOS datos (por ejemplo, la lista de otro examen)
+//   no se vuelven a registrar: se inscriben y habilitan en este examen.
+// - Los que coinciden con un registrado pero con datos distintos son duplicados: no se
+//   importan y quedan como incidencia en la central de riesgos del examen.
 
 // Columnas del formato valido, en el orden de la plantilla.
 const COLUMNAS = [
@@ -27,6 +29,8 @@ const COLUMNAS = [
   ['carrera', 'Carrera'],
 ];
 const POR_PAGINA = 20;
+// Presentacion final: un estudiante ya registrado con los mismos datos se inscribe y habilita
+// (no es duplicado). Es duplicado solo si sus datos no coinciden con los del registrado.
 const MAX_MB = 5;
 
 // Para comparar los titulos de las columnas: sin mayusculas, tildes ni espacios de mas.
@@ -102,19 +106,59 @@ export default function ImportarEstudiantes() {
   const { examenId } = useParams();
   const navigate = useNavigate();
   const [examenes, setExamenes] = useState([]);
+  const [cargado, setCargado] = useState(false);
   const [error, setError] = useState('');
+  // Ventana de advertencia cuando el examen elegido ya no admite la importacion.
+  const [bloqueo, setBloqueo] = useState(null); // { examen, mensaje }
 
-  // Examenes que todavia admiten inscripciones (no finalizados ni cancelados).
-  useEffect(() => {
+  // Examenes no finalizados ni cancelados. Solo los PROGRAMADOS (que todavia no empezaron)
+  // admiten la importacion; los que estan en curso se muestran pero no se pueden elegir.
+  const cargarExamenes = useCallback(() => {
     api
       .get('/examenes', { params: { per_page: 100 } })
       .then((res) => {
-        const lista = (res.data.data ?? res.data).filter((ex) => !['finalizado', 'cancelado'].includes(ex.estado_actual));
+        const lista = (res.data.data ?? res.data).filter((ex) => !['finalizado', 'cancelado'].includes(estadoDe(ex)));
         lista.sort((a, b) => `${a.fecha} ${a.hora_inicio}`.localeCompare(`${b.fecha} ${b.hora_inicio}`));
         setExamenes(lista);
       })
-      .catch((err) => setError(primerError(err, 'No se pudo cargar la lista de exámenes.')));
+      .catch((err) => setError(primerError(err, 'No se pudo cargar la lista de exámenes.')))
+      .finally(() => setCargado(true));
   }, []);
+
+  useEffect(() => {
+    cargarExamenes();
+  }, [cargarExamenes]);
+
+  const seleccionado = examenes.find((ex) => String(ex.id) === String(examenId));
+
+  // Si se entra con la direccion de un examen que ya empezo, se muestra la advertencia.
+  useEffect(() => {
+    if (examenId && seleccionado && estadoDe(seleccionado) !== 'programado') {
+      setBloqueo({ examen: seleccionado, mensaje: null });
+      navigate('/examenes/importar', { replace: true });
+    }
+  }, [examenId, seleccionado, navigate]);
+
+  function elegirExamen(id) {
+    const ex = examenes.find((e) => String(e.id) === String(id));
+    if (ex && estadoDe(ex) !== 'programado') {
+      setBloqueo({ examen: ex, mensaje: null });
+      return;
+    }
+    navigate(id ? `/examenes/importar/${id}` : '/examenes/importar');
+  }
+
+  // El servidor rechazo la importacion porque el examen ya no esta programado
+  // (por ejemplo, empezo mientras se revisaba el archivo).
+  const noProgramado = useCallback(
+    (datos) => {
+      const ex = examenes.find((e) => String(e.id) === String(examenId));
+      setBloqueo({ examen: ex ? { ...ex, estado_actual: datos.estado } : { estado_actual: datos.estado }, mensaje: datos.message });
+      navigate('/examenes/importar', { replace: true });
+      cargarExamenes();
+    },
+    [examenes, examenId, navigate, cargarExamenes]
+  );
 
   const etiqueta = (ex) =>
     `${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
@@ -150,13 +194,17 @@ export default function ImportarEstudiantes() {
           id="examen-importar"
           className="input"
           value={examenId ?? ''}
-          onChange={(e) => navigate(e.target.value ? `/examenes/importar/${e.target.value}` : '/examenes/importar')}
+          onChange={(e) => elegirExamen(e.target.value)}
         >
           <option value="">Seleccione un examen</option>
           {examenes.map((ex) => (
-            <option key={ex.id} value={String(ex.id)}>{etiqueta(ex)}</option>
+            <option key={ex.id} value={String(ex.id)}>
+              {etiqueta(ex)}
+              {estadoDe(ex) !== 'programado' ? ` — ${estadoDe(ex)} (no se puede importar)` : ''}
+            </option>
           ))}
         </select>
+        <p className="text-xs text-gray-500 mt-1">Solo se puede importar la lista a exámenes programados, antes de que empiecen.</p>
       </div>
 
       {/* Formato valido y plantilla */}
@@ -189,8 +237,8 @@ export default function ImportarEstudiantes() {
         </div>
       </div>
 
-      {examenId ? (
-        <PanelImportar key={examenId} examenId={examenId} />
+      {examenId && cargado && (!seleccionado || estadoDe(seleccionado) === 'programado') ? (
+        <PanelImportar key={examenId} examenId={examenId} onNoProgramado={noProgramado} />
       ) : (
         <div className="rounded-xl border border-dashed border-kairos-200 bg-white/60 px-6 py-12 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-kairos-50 text-kairos-600">
@@ -200,17 +248,74 @@ export default function ImportarEstudiantes() {
           <p className="text-sm text-gray-500 mt-1">Después podrás subir el Excel con la lista de estudiantes.</p>
         </div>
       )}
+
+      {bloqueo && <VentanaExamenIniciado bloqueo={bloqueo} etiqueta={etiqueta} onCerrar={() => setBloqueo(null)} />}
+    </div>
+  );
+}
+
+// Estado real del examen (el que calcula el servidor segun la fecha y hora).
+function estadoDe(ex) {
+  return ex?.estado_actual ?? ex?.estado ?? '';
+}
+
+// Ventana de advertencia: el examen ya empezo (o termino) y no se le puede importar la lista.
+function VentanaExamenIniciado({ bloqueo, etiqueta, onCerrar }) {
+  const ex = bloqueo.examen ?? {};
+  const estado = estadoDe(ex) || 'en curso';
+
+  useEffect(() => {
+    const tecla = (e) => e.key === 'Escape' && onCerrar();
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [onCerrar]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="titulo-bloqueo" className="w-full max-w-lg rounded-2xl bg-white shadow-2xl my-6">
+        <div className="flex items-start justify-between gap-3 rounded-t-2xl bg-amber-100 px-5 py-4 text-amber-900">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 shrink-0"><AlertaIcon size={24} /></span>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Advertencia</p>
+              <h2 id="titulo-bloqueo" className="text-lg font-bold">No se puede importar la lista</h2>
+            </div>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-xl leading-none opacity-80 hover:opacity-100">✕</button>
+        </div>
+        <div className="px-5 py-4 text-sm text-gray-700">
+          <p>
+            El examen está <strong>{estado}</strong>. La lista de estudiantes solo se puede importar a exámenes
+            <strong> programados</strong>, antes de que empiecen: una vez que el examen empieza, la inscripción queda cerrada.
+          </p>
+          {ex.materia && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+              <p className="text-xs font-semibold uppercase tracking-wide">Examen elegido</p>
+              <p className="mt-0.5">{etiqueta(ex)}</p>
+            </div>
+          )}
+        </div>
+        <div className="flex justify-end border-t border-gray-100 px-5 py-3">
+          <button type="button" onClick={onCerrar} autoFocus className="rounded-lg bg-kairos-gradient px-5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-95">
+            Entendido
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
 const ESTADOS = {
   nuevo: { texto: 'Se importará', clase: 'bg-kairos-gradient text-white' },
+  // Presentacion final: ya registrado con los mismos datos (por ejemplo, la lista de otro examen).
+  existente: { texto: 'Ya registrado', clase: 'bg-kairos-100 text-kairos-800' },
+  // Ya inscrito en este examen (lista importada otra vez): va a la central de riesgos.
+  inscrito: { texto: 'Ya inscrito', clase: 'bg-orange-100 text-orange-800' },
   duplicado: { texto: 'Duplicado', clase: 'bg-amber-100 text-amber-800' },
   error: { texto: 'Con error', clase: 'bg-red-100 text-red-700' },
 };
 
-function PanelImportar({ examenId }) {
+function PanelImportar({ examenId, onNoProgramado }) {
   const entrada = useRef(null);
   const [archivo, setArchivo] = useState(null);
   const [filasExcel, setFilasExcel] = useState([]);
@@ -220,6 +325,8 @@ function PanelImportar({ examenId }) {
   const [trabajando, setTrabajando] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
+  // Importacion repetida (ventana de advertencia).
+  const [repetida, setRepetida] = useState(false);
 
   function limpiar() {
     setArchivo(null);
@@ -255,7 +362,10 @@ function PanelImportar({ examenId }) {
       const res = await api.post(`/examenes/${examenId}/importar-estudiantes`, { filas, confirmar: false });
       setRevision(res.data);
     } catch (err) {
-      if (err.response?.data?.filas) {
+      if (err.response?.data?.examen_no_programado) {
+        limpiar();
+        onNoProgramado(err.response.data);
+      } else if (err.response?.data?.filas) {
         // Hay errores: se muestra la vista previa con las filas que fallan.
         setRevision(err.response.data);
         setMostrar('error');
@@ -272,17 +382,32 @@ function PanelImportar({ examenId }) {
   async function importar() {
     const r = revision?.resumen;
     if (!r || r.errores > 0) return;
-    let texto = `¿Importar la lista al examen? ${r.nuevos} estudiante(s) quedarán registrados, inscritos y habilitados.`;
+    let texto = `¿Importar la lista al examen? ${r.nuevos} estudiante(s) nuevos quedarán registrados, inscritos y habilitados.`;
+    if (r.existentes > 0) texto += ` ${r.existentes} ya registrado(s) se inscribirán y habilitarán en este examen.`;
+    if (r.ya_inscritos > 0) texto += ' La lista ya fue importada a este examen: la importación repetida irá a la central de riesgos.';
     if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado(s) no se importarán y quedarán como incidencia en la central de riesgos.`;
     if (!confirm(texto)) return;
     setTrabajando('Importando estudiantes...');
     setError('');
     try {
-      const res = await api.post(`/examenes/${examenId}/importar-estudiantes`, { filas: filasExcel, confirmar: true });
+      const res = await api.post(`/examenes/${examenId}/importar-estudiantes`, { filas: filasExcel, confirmar: true, archivo: archivo?.name });
       limpiar();
-      setMensaje(res.data.message);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const rr = res.data.resumen ?? {};
+      if (res.data.importacion_repetida) {
+        // Importacion repetida: solo la advertencia. El mensaje verde aparece unicamente si
+        // tambien se importaron estudiantes nuevos, ya registrados o duplicados.
+        setRepetida(true);
+        if (rr.nuevos + rr.existentes + rr.duplicados > 0) setMensaje(res.data.message);
+      } else {
+        setMensaje(res.data.message);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     } catch (err) {
+      if (err.response?.data?.examen_no_programado) {
+        limpiar();
+        onNoProgramado(err.response.data);
+        return;
+      }
       if (err.response?.data?.filas) {
         setRevision(err.response.data);
         setMostrar('error');
@@ -304,6 +429,7 @@ function PanelImportar({ examenId }) {
     <>
       <Aviso mensaje={mensaje} onCerrar={() => setMensaje('')} />
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
+      {repetida && <VentanaImportacionRepetida onCerrar={() => setRepetida(false)} />}
 
       <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-3">
         <label className="block text-sm font-medium text-gray-600 mb-2">Archivo de Excel</label>
@@ -327,7 +453,9 @@ function PanelImportar({ examenId }) {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kairos-100/70 bg-white px-4 py-3 shadow-md">
               <p className="text-sm text-gray-600">
                 <span className="font-semibold text-gray-800">{r.total}</span> filas ·{' '}
-                <span className="font-semibold text-kairos-700">{r.nuevos}</span> se importarán ·{' '}
+                <span className="font-semibold text-kairos-700">{r.nuevos}</span> nuevos ·{' '}
+                <span className="font-semibold text-kairos-700">{r.existentes ?? 0}</span> ya registrados ·{' '}
+                <span className="font-semibold text-gray-700">{r.ya_inscritos ?? 0}</span> ya inscritos ·{' '}
                 <span className="font-semibold text-amber-700">{r.duplicados}</span> duplicados ·{' '}
                 <span className="font-semibold text-red-600">{r.errores}</span> errores
               </p>
@@ -342,7 +470,9 @@ function PanelImportar({ examenId }) {
                   }}
                 >
                   <option value="todas">Todas las filas</option>
-                  <option value="nuevo">Solo las que se importarán</option>
+                  <option value="nuevo">Solo los nuevos</option>
+                  <option value="existente">Solo los ya registrados</option>
+                  <option value="inscrito">Solo los ya inscritos</option>
                   <option value="duplicado">Solo los duplicados</option>
                   <option value="error">Solo las filas con error</option>
                 </select>
@@ -396,6 +526,10 @@ function PanelImportar({ examenId }) {
                         {ESTADOS[f.estado].texto}
                       </span>
                       {f.estado === 'nuevo' && <p className="mt-1 text-xs text-gray-500">Se registrará, inscribirá y habilitará.</p>}
+                      {f.estado === 'existente' && (
+                        <p className="mt-1 text-xs text-gray-500">Ya está registrado con los mismos datos: se inscribirá y habilitará en este examen.</p>
+                      )}
+                      {f.estado === 'inscrito' && <p className="mt-1 text-xs text-gray-500">Ya está inscrito en este examen: no se hace ningún cambio.</p>}
                       {f.estado === 'duplicado' && (
                         <>
                           <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">
@@ -428,5 +562,40 @@ function PanelImportar({ examenId }) {
         </>
       )}
     </>
+  );
+}
+
+// Ventana de advertencia: la lista se importo otra vez al mismo examen (traia estudiantes que ya
+// estaban inscritos). La importacion repetida queda en la central de riesgos.
+function VentanaImportacionRepetida({ onCerrar }) {
+  useEffect(() => {
+    const tecla = (e) => e.key === 'Escape' && onCerrar();
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [onCerrar]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="titulo-repetida" className="w-full max-w-md rounded-2xl bg-white shadow-2xl my-6">
+        <div className="flex items-start justify-between gap-3 rounded-t-2xl bg-amber-100 px-5 py-4 text-amber-900">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 shrink-0"><AlertaIcon size={24} /></span>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Advertencia</p>
+              <h2 id="titulo-repetida" className="text-lg font-bold">Importación repetida</h2>
+            </div>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-xl leading-none opacity-80 hover:opacity-100">✕</button>
+        </div>
+        <p className="px-5 py-4 text-sm text-gray-700">
+          La importación repetida fue enviada a la <strong>central de riesgos</strong>.
+        </p>
+        <div className="flex justify-end border-t border-gray-100 px-5 py-3">
+          <button type="button" onClick={onCerrar} autoFocus className="rounded-lg bg-kairos-gradient px-5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-95">
+            Entendido
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

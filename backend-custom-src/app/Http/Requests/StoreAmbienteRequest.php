@@ -14,6 +14,16 @@ class StoreAmbienteRequest extends FormRequest
         return true;
     }
 
+    // Presentacion final: el nombre y la ubicacion se validan ya con la primera letra en
+    // mayuscula (asi "aula 1" y "Aula 1" se reconocen como el mismo ambiente).
+    protected function prepareForValidation(): void
+    {
+        $this->merge(array_map(
+            fn ($v) => is_string($v) ? \App\Support\Texto::primeraMayuscula($v) : $v,
+            $this->only(['nombre', 'ubicacion'])
+        ));
+    }
+
     public function rules(): array
     {
         return [

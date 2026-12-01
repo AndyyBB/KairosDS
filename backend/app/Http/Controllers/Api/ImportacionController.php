@@ -12,6 +12,7 @@ use App\Models\InscripcionExamen;
 use App\Models\IntentoIngreso;
 use App\Models\TipoIncidencia;
 use App\Support\Historial;
+use App\Support\Riesgo;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,10 @@ class ImportacionController extends Controller
     // Tipo de incidencia de los duplicados de la importacion.
     public const TIPO_DUPLICADO = 'DUPLICADO';
 
+    // Presentacion final: estudiantes que ya estaban inscritos en el examen (lista importada
+    // otra vez). No se vuelven a inscribir y quedan en la central de riesgos con su incidencia.
+    public const TIPO_INSCRIPCION_REPETIDA = 'INSCRIPCION_REPETIDA';
+
     // Plantilla vacia con las columnas del formato valido.
     public function plantilla()
     {
@@ -49,9 +54,15 @@ class ImportacionController extends Controller
 
     public function importar(Request $request, Examen $examen)
     {
-        if (in_array($examen->estado_actual, ['finalizado', 'cancelado'], true)) {
+        // Solo se importan listas a examenes programados (que todavia no empezaron). Con el examen
+        // en curso, finalizado o cancelado la inscripcion ya esta cerrada.
+        $estado = $examen->estado_actual ?? $examen->estado;
+        if ($estado !== 'programado') {
             return response()->json([
-                'message' => 'No se puede importar estudiantes a un examen '.$examen->estado_actual.'.',
+                'message' => 'No se puede importar la lista de estudiantes: el examen está '.$estado
+                    .'. Solo se puede importar a exámenes programados, antes de que empiecen.',
+                'examen_no_programado' => true,
+                'estado' => $estado,
             ], 422);
         }
 
@@ -65,18 +76,21 @@ class ImportacionController extends Controller
             'filas.*.correo_institucional' => ['nullable'],
             'filas.*.carrera' => ['nullable'],
             'confirmar' => ['sometimes', 'boolean'],
+            'archivo' => ['nullable', 'string', 'max:255'],
         ], [
             'filas.required' => 'El archivo no tiene estudiantes.',
             'filas.min' => 'El archivo no tiene estudiantes.',
             'filas.max' => 'El archivo tiene más de '.self::MAX_FILAS.' estudiantes. Divídelo en varios archivos.',
         ]);
 
-        $revision = $this->revisar($data['filas']);
+        $revision = $this->revisar($data['filas'], $examen);
         $errores = collect($revision)->sum(fn ($f) => count($f['errores']));
 
         $resumen = [
             'total' => count($revision),
             'nuevos' => collect($revision)->where('estado', 'nuevo')->count(),
+            'existentes' => collect($revision)->where('estado', 'existente')->count(),
+            'ya_inscritos' => collect($revision)->where('estado', 'inscrito')->count(),
             'duplicados' => collect($revision)->where('estado', 'duplicado')->count(),
             'errores' => $errores,
         ];
@@ -98,8 +112,11 @@ class ImportacionController extends Controller
 
         $usuarioId = $request->user()->id;
         $tipoDuplicado = $this->tipoDuplicado();
+        $tipoRepetida = $this->tipoInscripcionRepetida();
 
-        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado) {
+        $archivo = trim((string) ($data['archivo'] ?? '')) ?: 'Lista de Excel';
+
+        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado, $tipoRepetida, $resumen, $archivo) {
             $hoy = now('America/La_Paz')->toDateString();
             $ahora = Carbon::now();
 
@@ -130,6 +147,28 @@ class ImportacionController extends Controller
                     continue;
                 }
 
+                // Presentacion final: estudiante ya registrado con los MISMOS datos (por ejemplo,
+                // la misma lista importada para otro examen): no se vuelve a registrar; se inscribe
+                // y se habilita en este examen. Si ya tenia una habilitacion en el examen, se respeta.
+                if ($f['estado'] === 'existente') {
+                    InscripcionExamen::firstOrCreate(
+                        ['examen_id' => $examen->id, 'estudiante_id' => $f['estudiante_existente_id']],
+                        ['registrado_por' => $usuarioId]
+                    );
+                    Habilitacion::firstOrCreate(
+                        ['examen_id' => $examen->id, 'estudiante_id' => $f['estudiante_existente_id']],
+                        ['habilitado' => true, 'registrado_por' => $usuarioId]
+                    );
+
+                    continue;
+                }
+
+                // Ya estaba inscrito en este examen (la lista se importo otra vez): no se vuelve
+                // a inscribir. La importacion repetida se registra una sola vez, abajo.
+                if ($f['estado'] === 'inscrito') {
+                    continue;
+                }
+
                 // Duplicado: queda en la central de riesgos del examen con su incidencia.
                 $intento = IntentoIngreso::create([
                     'examen_id' => $examen->id,
@@ -145,7 +184,32 @@ class ImportacionController extends Controller
                     'tipo_incidencia_id' => $tipoDuplicado,
                     'descripcion' => mb_substr('Importación desde Excel, fila '.$f['fila'].': '
                         .$f['codigo_universitario'].' — '.$f['nombres'].' '.$f['apellidos'].'. '
-                        .implode(' ', $f['duplicado']).' No se volvió a registrar, no se inscribió ni se habilitó en el examen, y no puede registrar su ingreso.', 0, 1000),
+                        .implode(' ', $f['duplicado']).' No se inscribió ni se habilitó en el examen y no puede registrar su ingreso.', 0, 1000),
+                    'fecha_hora' => $ahora,
+                    'usuario_id' => $usuarioId,
+                    'intento_id' => $intento->id,
+                ]);
+            }
+
+            // Importacion repetida: UN solo registro en la central de riesgos (no uno por
+            // estudiante), con el nombre del archivo y cuantos estudiantes ya estaban inscritos.
+            if ($resumen['ya_inscritos'] > 0) {
+                $n = $resumen['ya_inscritos'];
+                $intento = IntentoIngreso::create([
+                    'examen_id' => $examen->id,
+                    'estudiante_id' => null,
+                    'codigo_ingresado' => mb_substr($archivo, 0, 30),
+                    'motivo_rechazo' => Riesgo::INSCRIPCION_REPETIDA,
+                    'fecha_hora' => $ahora,
+                    'usuario_id' => $usuarioId,
+                ]);
+                Incidencia::create([
+                    'examen_id' => $examen->id,
+                    'estudiante_id' => null,
+                    'tipo_incidencia_id' => $tipoRepetida,
+                    'descripcion' => mb_substr('Se intentó importar otra vez una lista de Excel ('.$archivo.') al examen: '
+                        .($n === 1 ? '1 estudiante ya estaba inscrito' : "{$n} estudiantes ya estaban inscritos")
+                        .' y no se volvieron a inscribir.', 0, 1000),
                     'fecha_hora' => $ahora,
                     'usuario_id' => $usuarioId,
                     'intento_id' => $intento->id,
@@ -159,30 +223,44 @@ class ImportacionController extends Controller
             'Estudiantes',
             'Importación de la lista de estudiantes del examen '.($examen->materia?->nombre ?? $examen->id)
                 .' del '.$examen->fecha?->format('d/m/Y').': '.$resumen['nuevos'].' registrados, inscritos y habilitados; '
+                .$resumen['existentes'].' ya registrados inscritos y habilitados; '.$resumen['ya_inscritos'].' ya estaban inscritos (enviados a la central de riesgos); '
                 .$resumen['duplicados'].' duplicados enviados a la central de riesgos.',
             $examen
         );
 
         $hora = now('America/La_Paz')->format('H:i:s');
         $mensaje = match (true) {
-            $resumen['nuevos'] === 0 => "Ningún estudiante nuevo para registrar ({$hora}).",
+            $resumen['nuevos'] === 0 => "Importación completada a las {$hora}: ningún estudiante nuevo para registrar.",
             $resumen['nuevos'] === 1 => "1 estudiante registrado, inscrito y habilitado con éxito a las {$hora}.",
             default => "{$resumen['nuevos']} estudiantes registrados, inscritos y habilitados con éxito a las {$hora}.",
         };
+        if ($resumen['existentes'] > 0) {
+            $mensaje .= $resumen['existentes'] === 1
+                ? ' 1 estudiante que ya estaba registrado fue inscrito y habilitado.'
+                : ' '.$resumen['existentes'].' estudiantes que ya estaban registrados fueron inscritos y habilitados.';
+        }
         if ($resumen['duplicados'] > 0) {
             $mensaje .= $resumen['duplicados'] === 1
                 ? ' 1 estudiante duplicado no se importó y quedó como incidencia en la central de riesgos.'
                 : ' '.$resumen['duplicados'].' estudiantes duplicados no se importaron y quedaron como incidencia en la central de riesgos.';
         }
 
-        return response()->json(['message' => $mensaje, 'filas' => $revision, 'resumen' => $resumen], 201);
+        // Importacion repetida (la lista traia estudiantes ya inscritos en el examen): el frontend
+        // muestra la advertencia de que fue enviada a la central de riesgos.
+        return response()->json([
+            'message' => $mensaje,
+            'filas' => $revision,
+            'resumen' => $resumen,
+            'importacion_repetida' => $resumen['ya_inscritos'] > 0,
+            'aviso_repetida' => 'La importación repetida fue enviada a la central de riesgos.',
+        ], 201);
     }
 
     // ---------------------------------------------------------------------
 
     // Revisa cada fila: limpia los datos, valida el formato, busca la carrera y detecta
     // repetidos dentro del archivo y estudiantes ya registrados (duplicados).
-    private function revisar(array $filas): array
+    private function revisar(array $filas, Examen $examen): array
     {
         $carreras = Carrera::where('activo', true)->get();
         $porNombre = [];
@@ -192,7 +270,9 @@ class ImportacionController extends Controller
         }
 
         // Datos ya registrados (tambien los estudiantes eliminados, que se conservan).
-        $existentes = Estudiante::query()->get(['id', 'codigo_universitario', 'documento_identidad', 'correo_institucional', 'nombre_completo']);
+        $existentes = Estudiante::query()->get(['id', 'codigo_universitario', 'documento_identidad', 'correo_institucional', 'nombre_completo', 'activo']);
+        $activos = $existentes->pluck('activo', 'id');
+        $inscritos = InscripcionExamen::where('examen_id', $examen->id)->pluck('estudiante_id')->flip();
         $porCodigo = $porDocumento = $porCorreo = $porNombreCompleto = [];
         foreach ($existentes as $e) {
             $porCodigo[mb_strtolower(trim((string) $e->codigo_universitario))] = $e->id;
@@ -212,8 +292,9 @@ class ImportacionController extends Controller
                 'fila' => (int) $fila['fila'],
                 'codigo_universitario' => self::texto($fila['codigo_universitario'] ?? ''),
                 'documento_identidad' => self::texto($fila['documento_identidad'] ?? ''),
-                'nombres' => self::texto($fila['nombres'] ?? ''),
-                'apellidos' => self::texto($fila['apellidos'] ?? ''),
+                // Presentacion final: nombres con la primera letra de cada palabra en mayuscula.
+                'nombres' => \App\Support\Texto::nombrePropio(self::texto($fila['nombres'] ?? '')),
+                'apellidos' => \App\Support\Texto::nombrePropio(self::texto($fila['apellidos'] ?? '')),
                 'correo_institucional' => mb_strtolower(self::texto($fila['correo_institucional'] ?? '')),
                 'carrera' => self::texto($fila['carrera'] ?? ''),
                 'carrera_id' => null,
@@ -284,26 +365,67 @@ class ImportacionController extends Controller
                 }
             }
 
-            // Estudiante ya registrado en el sistema: duplicado (central de riesgos).
+            // Presentacion final: estudiante ya registrado en el sistema.
+            // - Con los MISMOS datos (codigo, documento, correo y nombres) es el mismo estudiante
+            //   (por ejemplo, la misma lista importada para otro examen): no se vuelve a registrar,
+            //   se inscribe y se habilita en este examen ("existente"), o ya estaba inscrito.
+            // - Con datos que no coinciden (el codigo con otro documento o nombre, el documento de
+            //   otro estudiante, etc.) es un DUPLICADO: no se inscribe ni se habilita y queda una
+            //   incidencia en la central de riesgos.
             if (! $err) {
-                $coincide = function (array $mapa, string $valor, string $texto) use (&$f) {
-                    if ($valor !== '' && isset($mapa[$valor])) {
-                        $f['duplicado'][] = $texto;
-                        $f['estudiante_existente_id'] ??= $mapa[$valor];
+                $idCod = $porCodigo[mb_strtolower($f['codigo_universitario'])] ?? null;
+                $idDoc = $porDocumento[self::numeroDocumento($f['documento_identidad'])] ?? null;
+                $idCorreo = $porCorreo[$f['correo_institucional']] ?? null;
+                $idNom = $porNombreCompleto[self::normalizar($f['nombres'].' '.$f['apellidos'])] ?? null;
+                $ids = array_values(array_unique(array_filter([$idCod, $idDoc, $idCorreo, $idNom])));
+
+                if ($ids) {
+                    $id = $idCod ?? $idDoc ?? $idCorreo ?? $idNom;
+                    $f['estudiante_existente_id'] = $id;
+                    $mismo = count($ids) === 1 && $idCod && $idDoc === $idCod && $idCorreo === $idCod && $idNom === $idCod;
+
+                    if ($mismo && ($activos[$id] ?? false)) {
+                        $f['estado_existente'] = isset($inscritos[$id]) ? 'inscrito' : 'existente';
+                    } elseif ($mismo) {
+                        $f['duplicado'][] = 'El estudiante fue eliminado del sistema.';
+                    } else {
+                        if ($idCod && $idDoc !== $idCod) {
+                            $f['duplicado'][] = 'El código universitario ya está registrado con otro documento de identidad.';
+                        }
+                        if ($idCod && $idNom !== $idCod) {
+                            $f['duplicado'][] = 'El código universitario ya está registrado con otros nombres y apellidos.';
+                        }
+                        if ($idDoc && $idDoc !== $idCod) {
+                            $f['duplicado'][] = 'El documento de identidad ya pertenece a otro estudiante registrado.';
+                        }
+                        if ($idCorreo && $idCorreo !== $idCod) {
+                            $f['duplicado'][] = 'El correo institucional ya pertenece a otro estudiante registrado.';
+                        }
+                        if ($idNom && $idNom !== $idCod) {
+                            $f['duplicado'][] = 'Ya existe otro estudiante registrado con estos nombres y apellidos.';
+                        }
+                        if (! $f['duplicado']) {
+                            $f['duplicado'][] = 'Los datos no coinciden con los del estudiante registrado.';
+                        }
                     }
-                };
-                $coincide($porCodigo, mb_strtolower($f['codigo_universitario']), 'El código universitario ya está registrado.');
-                $coincide($porDocumento, self::numeroDocumento($f['documento_identidad']), 'El documento de identidad ya está registrado.');
-                $coincide($porCorreo, $f['correo_institucional'], 'El correo institucional ya está registrado.');
-                $coincide($porNombreCompleto, self::normalizar($f['nombres'].' '.$f['apellidos']), 'Ya existe un estudiante registrado con estos nombres y apellidos.');
+                }
             }
             unset($err);
 
-            $f['estado'] = $f['errores'] ? 'error' : ($f['duplicado'] ? 'duplicado' : 'nuevo');
+            $f['estado'] = $f['errores'] ? 'error' : ($f['duplicado'] ? 'duplicado' : ($f['estado_existente'] ?? 'nuevo'));
+            unset($f['estado_existente']);
             $resultado[] = $f;
         }
 
         return $resultado;
+    }
+
+    private function tipoInscripcionRepetida(): int
+    {
+        return TipoIncidencia::firstOrCreate(
+            ['codigo' => self::TIPO_INSCRIPCION_REPETIDA],
+            ['descripcion' => 'Importación repetida de la lista de estudiantes']
+        )->id;
     }
 
     private function tipoDuplicado(): int

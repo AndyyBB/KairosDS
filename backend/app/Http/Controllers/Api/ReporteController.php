@@ -169,19 +169,29 @@ class ReporteController extends Controller
             ->groupBy('codigo_ingresado')
             ->pluck('total', 'codigo_ingresado');
 
-        $filas = $intentos->map(function (IntentoIngreso $i) use ($antecedentes) {
-            $veces = (int) ($antecedentes[$i->codigo_ingresado] ?? 1);
+        // Importaciones repetidas: los antecedentes se cuentan por examen (no por archivo).
+        $repetidas = IntentoIngreso::where('motivo_rechazo', Riesgo::INSCRIPCION_REPETIDA)
+            ->whereIn('examen_id', $intentos->pluck('examen_id')->unique())
+            ->selectRaw('examen_id, count(*) AS total')
+            ->groupBy('examen_id')
+            ->pluck('total', 'examen_id');
+
+        $filas = $intentos->map(function (IntentoIngreso $i) use ($antecedentes, $repetidas) {
+            $importacion = Riesgo::esImportacionRepetida($i->motivo_rechazo);
+            $veces = (int) ($importacion ? ($repetidas[$i->examen_id] ?? 1) : ($antecedentes[$i->codigo_ingresado] ?? 1));
             $inc = $i->incidencia;
 
             return [
                 'fecha' => Formato::fecha($i->fecha_hora),
                 'hora' => Formato::hora($i->fecha_hora),
                 'codigo' => $i->codigo_ingresado ?: $i->estudiante?->codigo_universitario,
-                'nombre' => $i->estudiante?->nombre_completo ?? 'Persona no registrada',
+                'nombre' => $importacion ? Riesgo::NOMBRE_IMPORTACION : ($i->estudiante?->nombre_completo ?? 'Persona no registrada'),
                 'examen' => $i->examen ? Historial::examen($i->examen) : '',
                 'motivo' => $this->motivoIntento($i->motivo_rechazo),
                 'nivel' => Riesgo::nivel($i->motivo_rechazo),
-                'antecedentes' => $veces > 1 ? "{$veces} intentos (reincidente)" : 'Primer intento',
+                'antecedentes' => $importacion
+                    ? ($veces > 1 ? "{$veces} veces (reincidente)" : 'Primera vez')
+                    : ($veces > 1 ? "{$veces} intentos (reincidente)" : 'Primer intento'),
                 'verificado_por' => $i->usuario?->nombre_completo,
                 'incidencia' => $inc
                     ? ($inc->tipoIncidencia?->descripcion ?? 'Incidencia').' — '.Riesgo::limpiarDescripcion($inc->descripcion)

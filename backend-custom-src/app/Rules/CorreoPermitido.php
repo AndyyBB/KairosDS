@@ -2,15 +2,19 @@
 
 namespace App\Rules;
 
+use App\Models\DominioCorreo;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Facades\Schema;
 
-// Sprint 4: al registrar un usuario solo se aceptan correos de proveedores conocidos
-// (Gmail, Outlook/Hotmail, Yahoo, iCloud, Proton) o institucionales de la UMSS. Asi no se
-// pueden registrar cuentas con dominios inventados (por ejemplo "@miuniversidad1234.com"),
-// a los que nunca llegaria el correo de aviso.
+// Sprint 4: al registrar un usuario solo se aceptan correos de dominios permitidos, para que
+// no se registren cuentas con dominios inventados (por ejemplo "@miuniversidad1234.com"), a
+// los que nunca llegaria el correo de aviso.
+// Presentacion final: los dominios ya no estan fijos en el codigo: se guardan en la tabla
+// "dominios_correo" y la cuenta principal los administra en "Usuarios > Dominios de correo".
 class CorreoPermitido implements ValidationRule
 {
+    // Dominios iniciales (se usan si la tabla todavia no existe).
     public const DOMINIOS = [
         'gmail.com', 'googlemail.com',
         'outlook.com', 'outlook.es', 'hotmail.com', 'hotmail.es', 'live.com', 'msn.com',
@@ -28,7 +32,30 @@ class CorreoPermitido implements ValidationRule
     // Rechaza, por ejemplo, "maria@gmail", "maria@gmail.c", "maria@gmail.123" y "maría@gmail.com".
     public const FORMATO = '/^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/';
 
-    public const MENSAJE = 'Solo se aceptan correos de Gmail, Outlook, Hotmail, Yahoo, iCloud, Proton o institucionales de la UMSS.';
+
+    private static ?array $cache = null;
+
+    // Dominios permitidos registrados en el sistema.
+    public static function dominios(): array
+    {
+        if (self::$cache === null) {
+            self::$cache = Schema::hasTable('dominios_correo')
+                ? DominioCorreo::orderBy('dominio')->pluck('dominio')->map(fn ($d) => mb_strtolower($d))->all()
+                : self::DOMINIOS;
+        }
+
+        return self::$cache;
+    }
+
+    public static function olvidar(): void
+    {
+        self::$cache = null;
+    }
+
+    public static function mensaje(): string
+    {
+        return 'El dominio del correo no está permitido. Dominios permitidos: '.implode(', ', self::dominios()).'.';
+    }
 
     public static function permitido(string $correo): bool
     {
@@ -36,13 +63,13 @@ class CorreoPermitido implements ValidationRule
         if ($dominio === '') {
             return false;
         }
-        return in_array($dominio, self::DOMINIOS, true);
+        return in_array($dominio, self::dominios(), true);
     }
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! self::permitido((string) $value)) {
-            $fail(self::MENSAJE);
+            $fail(self::mensaje());
         }
     }
 }

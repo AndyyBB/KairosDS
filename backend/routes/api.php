@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CarreraController;
 use App\Http\Controllers\Api\ControlIngresoController;
 use App\Http\Controllers\Api\CuentaController;
+use App\Http\Controllers\Api\DominioCorreoController;
 use App\Http\Controllers\Api\EstudianteController;
 use App\Http\Controllers\Api\ExamenController;
 use App\Http\Controllers\Api\HabilitacionController;
@@ -117,8 +118,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/roles/{rol}/permisos/historial', [PermisoController::class, 'historial']);
         // HU-28: respaldo de registros.
         Route::post('/respaldos', [RespaldoController::class, 'generar']);
+        // Presentacion final: "Registros pasados" (respaldos generados antes, para descargarlos).
+        Route::get('/respaldos', [RespaldoController::class, 'index']);
         Route::get('/respaldos/{respaldo}/descargar', [RespaldoController::class, 'descargar']);
     });
+
+    // Presentacion final: dominios de correo permitidos. Se consultan con cualquier sesion;
+    // solo la cuenta principal del sistema los agrega o quita (lo controla el controlador).
+    Route::get('/dominios-correo', [DominioCorreoController::class, 'index']);
+    Route::post('/dominios-correo', [DominioCorreoController::class, 'store']);
+    Route::delete('/dominios-correo/{dominio}', [DominioCorreoController::class, 'destroy']);
 
     // HU-15
     $recurso('usuarios', UsuarioController::class, 'usuarios', 'usuario');

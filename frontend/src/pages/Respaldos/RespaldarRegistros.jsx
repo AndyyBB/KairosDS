@@ -14,7 +14,21 @@ function Dato({ etiqueta, valor }) {
   );
 }
 
-// HU-28: Respaldo de registros (solo el administrador).
+// Descarga el archivo .sql de un respaldo al dispositivo del usuario.
+export async function descargarRespaldo(respaldo) {
+  const res = await api.get(`/respaldos/${respaldo.id}/descargar`, { responseType: 'blob' });
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = respaldo.archivo;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// HU-28: Respaldo de registros (solo el administrador). Presentacion final: es la pantalla
+// "Generar respaldo" del menu "Respaldar registros" (la otra es "Registros pasados").
 export default function RespaldarRegistros() {
   const [generando, setGenerando] = useState(false);
   const [descargando, setDescargando] = useState(false);
@@ -45,15 +59,7 @@ export default function RespaldarRegistros() {
     setError('');
     setDescargando(true);
     try {
-      const res = await api.get(`/respaldos/${respaldo.id}/descargar`, { responseType: 'blob' });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = respaldo.archivo;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await descargarRespaldo(respaldo);
     } catch (err) {
       setError('No se pudo descargar el respaldo. Intente nuevamente.');
     } finally {
@@ -65,7 +71,7 @@ export default function RespaldarRegistros() {
     <div className="max-w-3xl">
       <Encabezado
         icono={<BaseDatosIcon size={22} />}
-        titulo="Respaldar registros"
+        titulo="Generar respaldo"
         descripcion='Genera una copia de seguridad de los registros del sistema y presiona "Descargar respaldo" para guardarla.'
       />
       <Aviso mensaje={mensaje} onCerrar={() => setMensaje('')} />

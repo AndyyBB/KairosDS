@@ -2,11 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PrimeraMayuscula;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Incidencia extends Model
 {
+    use PrimeraMayuscula;
+
+    // Presentacion final: estos textos se guardan con la primera letra en mayuscula.
+    protected array $camposPrimeraMayuscula = ['descripcion'];
+
     protected $table = 'incidencias';
 
     protected $fillable = [

@@ -350,7 +350,7 @@ class ControlIngresoController extends Controller
                     'fecha' => $fecha->format('d/m/Y'),
                     'hora' => $fecha->format('H:i:s'),
                     'codigo' => $i->codigo_ingresado,
-                    'nombre' => $i->estudiante?->nombre_completo,
+                    'nombre' => Riesgo::esImportacionRepetida($i->motivo_rechazo) ? Riesgo::NOMBRE_IMPORTACION : $i->estudiante?->nombre_completo,
                     'motivo' => $i->motivo_rechazo,
                     'registrado_por' => $i->usuario?->nombre_completo,
                 ];
@@ -485,6 +485,11 @@ class ControlIngresoController extends Controller
 
         $i->loadMissing(['estudiante', 'usuario', 'incidencia.tipoIncidencia']);
         $fecha = Carbon::parse($i->fecha_hora)->setTimezone(self::TZ);
+        $importacion = Riesgo::esImportacionRepetida($i->motivo_rechazo);
+        // Importacion repetida: los antecedentes se cuentan por examen (no por archivo).
+        if ($importacion) {
+            $antecedentes = IntentoIngreso::where('examen_id', $i->examen_id)->where('motivo_rechazo', $i->motivo_rechazo)->count();
+        }
         $antecedentes ??= IntentoIngreso::where('codigo_ingresado', $i->codigo_ingresado)->count();
 
         return [
@@ -492,8 +497,8 @@ class ControlIngresoController extends Controller
             'fecha' => $fecha->format('d/m/Y'),
             'hora' => $fecha->format('H:i:s'),
             'codigo' => $i->codigo_ingresado,
-            'nombre' => $i->estudiante?->nombre_completo,
-            'registrado' => (bool) $i->estudiante_id,
+            'nombre' => $importacion ? Riesgo::NOMBRE_IMPORTACION : $i->estudiante?->nombre_completo,
+            'registrado' => (bool) $i->estudiante_id || $importacion,
             'motivo' => $i->motivo_rechazo,
             // Presentacion final: nivel y tipo de incidencia sugerido segun el motivo (App\Support\Riesgo).
             'nivel' => Riesgo::nivel($i->motivo_rechazo),

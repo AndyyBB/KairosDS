@@ -21,6 +21,9 @@ import UsuariosList from './pages/Usuarios/UsuariosList';
 import RolesPermisos from './pages/Roles/RolesPermisos';
 import HistorialPermisos from './pages/Roles/HistorialPermisos';
 import RespaldarRegistros from './pages/Respaldos/RespaldarRegistros';
+import RegistrosPasados from './pages/Respaldos/RegistrosPasados';
+import AgregarDominioCorreo from './pages/Usuarios/AgregarDominioCorreo';
+import QuitarDominioCorreo from './pages/Usuarios/QuitarDominioCorreo';
 import ConsultaMotivo from './pages/Consultas/ConsultaMotivo';
 import EstudiantesIngresados from './pages/Consultas/EstudiantesIngresados';
 import RegistrarExpulsion from './pages/Incidencias/RegistrarExpulsion';
@@ -142,7 +145,15 @@ export default function App() {
         <Route path="historial-permisos" element={<RutaPermiso soloAdmin><HistorialPermisos /></RutaPermiso>} />
 
         {/* HU-28: respaldo de registros (solo el administrador) */}
-        <Route path="respaldos/respaldar" element={<RutaPermiso soloAdmin><RespaldarRegistros /></RutaPermiso>} />
+        {/* Presentacion final: "Respaldar registros" tiene dos pantallas: Generar respaldo y Registros pasados */}
+        <Route path="respaldos" element={<Navigate to="/respaldos/generar" replace />} />
+        <Route path="respaldos/respaldar" element={<Navigate to="/respaldos/generar" replace />} />
+        <Route path="respaldos/generar" element={<RutaPermiso soloAdmin><RespaldarRegistros /></RutaPermiso>} />
+        <Route path="respaldos/pasados" element={<RutaPermiso soloAdmin><RegistrosPasados /></RutaPermiso>} />
+        {/* Presentacion final: dominios de correo permitidos (solo la cuenta principal del sistema) */}
+        <Route path="usuarios/dominios/agregar" element={<RutaPermiso soloPrincipal><AgregarDominioCorreo /></RutaPermiso>} />
+        <Route path="usuarios/dominios/quitar" element={<RutaPermiso soloPrincipal><QuitarDominioCorreo /></RutaPermiso>} />
+        <Route path="usuarios/dominios" element={<Navigate to="/usuarios/dominios/agregar" replace />} />
 
         {/* Rutas anteriores: se redirigen a las pantallas nuevas */}
         <Route path="estudiantes/nuevo" element={<Navigate to="/estudiantes/registrar" replace />} />

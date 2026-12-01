@@ -25,15 +25,20 @@ class Usuario extends Authenticatable
         'bloqueado_hasta',
         'ultimo_acceso',
         'activo',
+        'inactivo_por_dominio',
     ];
 
     protected $hidden = ['contrasena_hash'];
+
+    // Presentacion final: indica si es la cuenta principal del sistema (ver config/kairos.php).
+    protected $appends = ['admin_principal'];
 
     protected $casts = [
         'bloqueado_hasta' => 'datetime',
         'ultimo_acceso' => 'datetime',
         'eliminado_en' => 'datetime',
         'activo' => 'boolean',
+        'inactivo_por_dominio' => 'boolean',
     ];
 
     // Sprint 4 (observacion 4): nombre_completo se arma solo con "Nombres Apellidos".
@@ -41,6 +46,9 @@ class Usuario extends Authenticatable
     {
         static::saving(function (Usuario $u) {
             if ($u->isDirty(['nombres', 'apellidos']) && ($u->nombres || $u->apellidos)) {
+                // Presentacion final: solo la primera letra de cada nombre y apellido en mayuscula.
+                $u->nombres = \App\Support\Texto::nombrePropio((string) $u->nombres);
+                $u->apellidos = \App\Support\Texto::nombrePropio((string) $u->apellidos);
                 $u->nombre_completo = mb_substr(trim(preg_replace('/\s+/', ' ', trim($u->nombres.' '.$u->apellidos))), 0, 100);
             }
         });
@@ -60,6 +68,18 @@ class Usuario extends Authenticatable
     public function rol(): BelongsTo
     {
         return $this->belongsTo(Role::class, 'rol_id');
+    }
+
+    // Presentacion final: cuenta oficial del equipo (la que usaran para probar el sistema).
+    // Es la unica que administra los dominios de correo y nadie mas puede modificarla.
+    public function esPrincipal(): bool
+    {
+        return mb_strtolower((string) $this->correo_electronico) === mb_strtolower((string) config('kairos.admin_principal'));
+    }
+
+    public function getAdminPrincipalAttribute(): bool
+    {
+        return $this->esPrincipal();
     }
 
     public function esAdministrador(): bool

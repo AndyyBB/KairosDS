@@ -842,6 +842,7 @@ const TITULOS_RIESGO = {
   'Código QR no válido': 'Código QR no válido',
   'Ya está rindiendo otro examen': 'El estudiante ya está rindiendo otro examen',
   'Registro duplicado en la importación': 'Estudiante duplicado en la importación',
+  'Importación repetida': 'Importación repetida de la lista de estudiantes',
   'Situación excepcional registrada': 'El estudiante tiene una situación excepcional registrada',
   'Situación excepcional': 'Situación excepcional registrada en el examen',
   'Expulsión del examen': 'Estudiante expulsado del examen',

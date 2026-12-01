@@ -30,8 +30,9 @@ class Estudiante extends Model
     {
         static::saving(function (Estudiante $e) {
             if ($e->isDirty(['nombres', 'apellidos']) && ($e->nombres || $e->apellidos)) {
-                $e->nombres = trim(preg_replace('/\s+/', ' ', (string) $e->nombres));
-                $e->apellidos = trim(preg_replace('/\s+/', ' ', (string) $e->apellidos));
+                // Presentacion final: solo la primera letra de cada nombre y apellido en mayuscula.
+                $e->nombres = \App\Support\Texto::nombrePropio((string) $e->nombres);
+                $e->apellidos = \App\Support\Texto::nombrePropio((string) $e->apellidos);
                 $e->nombre_completo = mb_substr(trim(preg_replace('/\s+/', ' ', trim($e->nombres.' '.$e->apellidos))), 0, 100);
             }
         });

@@ -173,3 +173,103 @@ input:-webkit-autofill:focus {
   -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
   -webkit-text-fill-color: #111827;
 }
+
+/* =====================================================================================
+   Presentacion final: MODO OSCURO. Se activa con la clase "dark" en <html> (boton
+   "Modo oscuro" del menu, ver utils/tema.js). En lugar de repetir "dark:" en cada pantalla,
+   aqui se cambian los colores de las clases que usa el sistema.
+   ===================================================================================== */
+html.dark {
+  color-scheme: dark;
+  --oscuro-fondo: #0b1517;
+  --oscuro-tarjeta: #111d20;
+  --oscuro-suave: #172629;
+  --oscuro-suave2: #1e3135;
+  --oscuro-borde: #26393d;
+  --oscuro-borde2: #31484d;
+  --oscuro-texto: #e3ecee;
+  --oscuro-texto2: #c2d0d3;
+  --oscuro-texto3: #95a8ac;
+  --oscuro-texto4: #71858a;
+  --oscuro-teal: #7fe0d9;
+}
+html.dark body { background-color: var(--oscuro-fondo); color: var(--oscuro-texto); }
+
+/* Fondos */
+html.dark .bg-white, html.dark .hover\:bg-white:hover { background-color: var(--oscuro-tarjeta); }
+html.dark .bg-white\/60 { background-color: rgb(17 29 32 / 0.6); }
+html.dark .bg-white\/90, html.dark .bg-white\/95 { background-color: rgb(17 29 32 / 0.92); }
+html.dark .bg-gray-50, html.dark .bg-gray-50\/80, html.dark .hover\:bg-gray-50:hover { background-color: var(--oscuro-suave); }
+html.dark .bg-gray-100, html.dark .hover\:bg-gray-100:hover { background-color: var(--oscuro-suave2); }
+html.dark .bg-gray-200, html.dark .hover\:bg-gray-200:hover { background-color: #2a3f43; }
+html.dark .bg-\[\#f3f8f8\]\/95 { background-color: rgb(11 21 23 / 0.95); }
+html.dark .bg-kairos-50, html.dark .bg-kairos-50\/80, html.dark .bg-kairos-50\/60, html.dark .bg-kairos-50\/50,
+html.dark .bg-kairos-50\/40, html.dark .hover\:bg-kairos-50:hover, html.dark .hover\:bg-kairos-50\/60:hover,
+html.dark .hover\:bg-kairos-50\/50:hover, html.dark .focus\:bg-kairos-50\/60:focus { background-color: rgb(62 189 185 / 0.13); }
+html.dark .bg-kairos-100, html.dark .bg-kairos-200, html.dark .hover\:bg-kairos-200:hover { background-color: rgb(62 189 185 / 0.22); }
+html.dark .bg-red-50, html.dark .bg-red-50\/50, html.dark .bg-red-50\/60, html.dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.13); }
+html.dark .bg-red-100 { background-color: rgb(239 68 68 / 0.22); }
+html.dark .bg-amber-50, html.dark .bg-amber-50\/50, html.dark .bg-amber-50\/70, html.dark .hover\:bg-amber-50:hover { background-color: rgb(245 158 11 / 0.12); }
+html.dark .bg-amber-100, html.dark .bg-amber-200, html.dark .hover\:bg-amber-200:hover { background-color: rgb(245 158 11 / 0.22); }
+html.dark .bg-green-50, html.dark .hover\:bg-green-50:hover { background-color: rgb(34 197 94 / 0.12); }
+
+/* Textos */
+html.dark .text-gray-900, html.dark .text-gray-800, html.dark .text-gray-700 { color: var(--oscuro-texto); }
+html.dark .text-gray-600, html.dark .hover\:text-gray-600:hover { color: var(--oscuro-texto2); }
+html.dark .text-gray-500 { color: var(--oscuro-texto3); }
+html.dark .text-gray-400 { color: var(--oscuro-texto4); }
+html.dark .text-gray-300 { color: #5a6d71; }
+html.dark .text-kairos-900, html.dark .text-kairos-800, html.dark .text-kairos-700,
+html.dark .hover\:text-kairos-700:hover, html.dark .hover\:text-kairos-900:hover { color: var(--oscuro-teal); }
+html.dark .text-kairos-600, html.dark .text-kairos-500, html.dark .hover\:text-kairos-600:hover { color: #5fd0c9; }
+html.dark .text-red-900, html.dark .text-red-800, html.dark .text-red-700 { color: #fca5a5; }
+html.dark .text-red-600, html.dark .text-red-500, html.dark .hover\:text-red-600:hover { color: #f87171; }
+html.dark .text-amber-900, html.dark .text-amber-800, html.dark .text-amber-700, html.dark .hover\:text-amber-700:hover { color: #fcd34d; }
+html.dark .text-amber-600 { color: #fbbf24; }
+html.dark .text-green-900, html.dark .text-green-800, html.dark .text-green-700 { color: #86efac; }
+
+/* Los textos sobre fondos de color fuerte (botones, insignias) se mantienen blancos. */
+html.dark .bg-kairos-gradient, html.dark .bg-red-600, html.dark .bg-red-700, html.dark .bg-amber-600,
+html.dark .bg-amber-700, html.dark .bg-green-500 { color: #fff; }
+
+/* Bordes */
+html.dark .border-gray-50, html.dark .border-gray-100 { border-color: var(--oscuro-borde); }
+html.dark .border-gray-200 { border-color: var(--oscuro-borde2); }
+html.dark .border-gray-300 { border-color: #3a5257; }
+html.dark .border-kairos-100, html.dark .border-kairos-100\/70, html.dark .border-kairos-200 { border-color: rgb(62 189 185 / 0.22); }
+html.dark .border-red-100, html.dark .border-red-200, html.dark .border-red-300 { border-color: rgb(239 68 68 / 0.38); }
+html.dark .border-amber-200, html.dark .border-amber-300 { border-color: rgb(245 158 11 / 0.38); }
+html.dark .border-green-200, html.dark .border-green-300 { border-color: rgb(34 197 94 / 0.38); }
+
+/* Campos */
+html.dark .input {
+  background-color: #0f1a1c;
+  border-color: #36494e;
+  color: var(--oscuro-texto);
+}
+html.dark .input:disabled { background-color: var(--oscuro-suave); border-color: var(--oscuro-borde2); color: var(--oscuro-texto2); }
+html.dark .input::placeholder, html.dark input::placeholder, html.dark textarea::placeholder { color: #6a7d82; }
+html.dark .input-error { background-color: rgb(239 68 68 / 0.12); border-color: #f87171; }
+html.dark select option { background-color: var(--oscuro-tarjeta); color: var(--oscuro-texto); }
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0f1a1c inset;
+  -webkit-text-fill-color: var(--oscuro-texto);
+}
+
+/* Botones secundarios y de contorno */
+html.dark button.border-gray-300 { background-color: var(--oscuro-suave); color: var(--oscuro-texto); }
+html.dark button.border-gray-300:not(:disabled):hover { background-color: rgb(62 189 185 / 0.15); }
+html.dark button.border-kairos-600, html.dark button.border-red-500 { background-color: transparent; }
+html.dark .border-kairos-600 { border-color: #3ebdb9; }
+
+/* Tablas */
+html.dark tbody tr:hover { background-color: rgb(62 189 185 / 0.07); }
+html.dark .tablas-moviles table tr { background-color: var(--oscuro-tarjeta); border-color: var(--oscuro-borde); }
+html.dark .tablas-moviles table tbody tr:hover { background-color: var(--oscuro-tarjeta); }
+html.dark .tablas-moviles table td + td { border-top-color: var(--oscuro-borde) !important; }
+html.dark .tablas-moviles table td::before { color: var(--oscuro-teal); }
+
+/* Sombras mas suaves sobre el fondo oscuro */
+html.dark .shadow-md, html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl { box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.55); }

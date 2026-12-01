@@ -97,6 +97,10 @@ export const MODULOS = [
       { to: '/usuarios/registrar', label: 'Registrar usuario', permiso: 'usuarios.registrar', hu: 'HU-15' },
       { to: '/usuarios/editar', label: 'Editar usuario', permiso: 'usuarios.editar', hu: 'HU-32' },
       { to: '/usuarios/eliminar', label: 'Eliminar usuario', permiso: 'usuarios.eliminar', hu: 'HU-33' },
+      // Presentacion final: dominios de correo permitidos. Solo la cuenta principal del sistema
+      // (ADMIN DE ADMINS) ve estas opciones: una para agregar y otra para quitar.
+      { to: '/usuarios/dominios/agregar', label: 'Agregar dominios de correo', soloPrincipal: true },
+      { to: '/usuarios/dominios/quitar', label: 'Quitar dominios de correo', soloPrincipal: true },
     ],
   },
   {
@@ -155,11 +159,15 @@ export const MODULOS = [
     descripcion: 'Operaciones realizadas en el sistema, con su usuario, fecha y hora.',
   },
   {
-    to: '/respaldos/respaldar',
+    // Presentacion final: dos pantallas, "Generar respaldo" y "Registros pasados".
+    base: '/respaldos',
     label: 'Respaldar registros',
     icon: BaseDatosIcon,
-    soloAdmin: true,
-    descripcion: 'Copia de seguridad de todos los registros del sistema (HU-28).',
+    descripcion: 'Copia de seguridad de todos los registros del sistema y respaldos anteriores (HU-28).',
+    items: [
+      { to: '/respaldos/generar', label: 'Generar respaldo', soloAdmin: true, hu: 'HU-28' },
+      { to: '/respaldos/pasados', label: 'Registros pasados', soloAdmin: true },
+    ],
   },
 ];
 
@@ -172,23 +180,24 @@ export function pantallaDePermiso(permiso) {
 // Devuelve el menu filtrado segun los permisos del usuario.
 // Una opcion es visible si: es solo para el administrador y el usuario lo es; o su rol esta
 // en "roles"; o tiene el permiso indicado. Sin "permiso" ni "roles", es visible para todos.
-export function opcionPermitida(e, tiene, esAdministrador, rol) {
+export function opcionPermitida(e, tiene, esAdministrador, rol, esPrincipal = false) {
+  if (e.soloPrincipal) return esPrincipal;
   if (e.soloAdmin) return esAdministrador;
   if (e.roles?.includes(rol)) return true;
   if (e.permiso) return (Array.isArray(e.permiso) ? e.permiso : [e.permiso]).some((p) => tiene(p));
   return !e.roles;
 }
 
-export function modulosPermitidos(tiene, esAdministrador, rol) {
-  const permitido = (e) => opcionPermitida(e, tiene, esAdministrador, rol);
+export function modulosPermitidos(tiene, esAdministrador, rol, esPrincipal = false) {
+  const permitido = (e) => opcionPermitida(e, tiene, esAdministrador, rol, esPrincipal);
   return MODULOS.map((m) => (m.items ? { ...m, items: m.items.filter(permitido) } : m)).filter((m) =>
     m.items ? m.items.length > 0 : permitido(m)
   );
 }
 
 // Primera pantalla permitida de un modulo (a donde se entra al hacer clic en el modulo).
-export function primeraPantalla(base, tiene, esAdministrador, rol) {
-  const modulo = modulosPermitidos(tiene, esAdministrador, rol).find((m) => m.base === base);
+export function primeraPantalla(base, tiene, esAdministrador, rol, esPrincipal = false) {
+  const modulo = modulosPermitidos(tiene, esAdministrador, rol, esPrincipal).find((m) => m.base === base);
   return modulo?.items?.[0]?.to ?? null;
 }
 

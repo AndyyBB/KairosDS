@@ -5,6 +5,41 @@ import KairosLogo from './KairosLogo';
 import { LockIcon, LogoutIcon } from './Iconos';
 import { modulosPermitidos, rutaDeItem } from './navegacion';
 import { useTablasMoviles } from './TablasMoviles';
+import { guardarTema, temaGuardado } from '../utils/tema';
+
+// Presentacion final: boton para cambiar entre modo claro y modo oscuro.
+function BotonTema({ compacto = false, className = '' }) {
+  const [tema, setTema] = useState(temaGuardado);
+  const oscuro = tema === 'oscuro';
+  function cambiar() {
+    const nuevo = oscuro ? 'claro' : 'oscuro';
+    guardarTema(nuevo);
+    setTema(nuevo);
+  }
+  const texto = oscuro ? 'Modo claro' : 'Modo oscuro';
+  return (
+    <button
+      type="button"
+      onClick={cambiar}
+      title={compacto ? texto : undefined}
+      aria-label={texto}
+      aria-pressed={oscuro}
+      className={`flex items-center justify-center gap-2 text-sm border border-gray-300 text-gray-700 rounded-lg py-1.5 hover:bg-gray-50 ${className}`}
+    >
+      {oscuro ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+        </svg>
+      )}
+      {!compacto && texto}
+    </button>
+  );
+}
 
 function Chevron({ abierto }) {
   return (
@@ -48,7 +83,7 @@ function IconoPanel({ oculto }) {
 }
 
 export default function Layout() {
-  const { usuario, logout, tiene, esAdministrador, rol } = useAuth();
+  const { usuario, logout, tiene, esAdministrador, esPrincipal, rol } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   // Hito 5: en celulares las tablas se muestran como tarjetas.
@@ -56,7 +91,7 @@ export default function Layout() {
   useTablasMoviles(principal);
   const [menuAbierto, setMenuAbierto] = useState(false);
 
-  const modulos = modulosPermitidos(tiene, esAdministrador, rol);
+  const modulos = modulosPermitidos(tiene, esAdministrador, rol, esPrincipal);
   const moduloActual = modulos.find((m) => m.base && enModulo(pathname, m.base));
   // Solo un modulo desplegado a la vez: el de la pantalla actual (en Inicio, ninguno).
   const [abierto, setAbierto] = useState(moduloActual?.base ?? null);
@@ -255,13 +290,15 @@ export default function Layout() {
               <p className="text-xs text-gray-400 truncate">{usuario?.rol?.nombre}</p>
             </>
           )}
+          {/* Presentacion final: modo oscuro */}
+          <BotonTema compacto={compacto} className={`${compacto ? '' : 'mt-3'} w-full`} />
           {/* HU-38: boton para que cada usuario cambie su propia contraseña */}
           <NavLink
             to="/cambiar-contrasena"
             title={compacto ? 'Cambiar contraseña' : undefined}
             aria-label="Cambiar contraseña"
             className={({ isActive }) =>
-              `${compacto ? '' : 'mt-3'} w-full flex items-center justify-center gap-2 text-sm rounded-lg py-1.5 ${
+              `mt-2 w-full flex items-center justify-center gap-2 text-sm rounded-lg py-1.5 ${
                 isActive ? 'bg-kairos-gradient text-white shadow-glow' : 'border border-kairos-200 text-kairos-700 hover:bg-kairos-50'
               }`
             }

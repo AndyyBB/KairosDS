@@ -50,9 +50,11 @@ export function AuthProvider({ children }) {
   }
 
   const esAdministrador = usuario?.rol?.nombre === 'administrador';
+  // Presentacion final: cuenta principal del sistema (ADMIN DE ADMINS).
+  const esPrincipal = Boolean(usuario?.admin_principal);
 
   return (
-    <AuthContext.Provider value={{ usuario, cargando, login, logout, tiene, esAdministrador, rol: usuario?.rol?.nombre }}>
+    <AuthContext.Provider value={{ usuario, cargando, login, logout, tiene, esAdministrador, esPrincipal, rol: usuario?.rol?.nombre }}>
       {children}
     </AuthContext.Provider>
   );

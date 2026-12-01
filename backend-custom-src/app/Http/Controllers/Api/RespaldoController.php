@@ -74,6 +74,43 @@ class RespaldoController extends Controller
         ], 201);
     }
 
+    // Presentacion final: "Registros pasados". Respaldos generados antes (los mas recientes
+    // primero), con filtros por fechas y estado, para volver a descargarlos.
+    public function index(Request $request)
+    {
+        $data = $request->validate([
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date'],
+            'estado' => ['nullable', 'in:completado,fallido'],
+        ], [
+            'desde.date' => 'La fecha Desde no es válida.',
+            'hasta.date' => 'La fecha Hasta no es válida.',
+        ]);
+        if (! empty($data['desde']) && ! empty($data['hasta']) && $data['desde'] > $data['hasta']) {
+            $m = 'La fecha Desde no puede ser posterior a la fecha Hasta.';
+
+            return response()->json(['message' => $m, 'errors' => ['desde' => [$m]]], 422);
+        }
+
+        $ini = ! empty($data['desde']) ? Carbon::parse($data['desde'].' 00:00:00', self::TZ)->utc() : null;
+        $fin = ! empty($data['hasta']) ? Carbon::parse($data['hasta'].' 23:59:59', self::TZ)->utc() : null;
+
+        $pagina = Respaldo::with('usuario.rol')
+            ->when($ini, fn ($q) => $q->where('fecha_hora', '>=', $ini))
+            ->when($fin, fn ($q) => $q->where('fecha_hora', '<=', $fin))
+            ->when(! empty($data['estado']), fn ($q) => $q->where('estado', $data['estado']))
+            ->orderByDesc('fecha_hora')
+            ->orderByDesc('id')
+            ->paginate(10);
+
+        $pagina->getCollection()->transform(fn (Respaldo $r) => [
+            ...$this->datos($r),
+            'disponible' => $r->estado === 'completado' && is_file(storage_path('app/'.$r->ruta)),
+        ]);
+
+        return response()->json($pagina);
+    }
+
     public function descargar(Respaldo $respaldo)
     {
         $ruta = storage_path('app/'.$respaldo->ruta);

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import { CampoExamen, Chip, etiquetaExamen, useExamenes } from '../../components/Sprint3';
@@ -10,7 +11,10 @@ import MarcoReporte, { CamposFechas, MSG_RANGO, fechaDMA } from './MarcoReporte'
 // con su nivel de riesgo, antecedentes (reincidencia) y la incidencia registrada.
 export default function ReporteIntentos() {
   const { examenes, cargando } = useExamenes('/reportes/examenes');
-  const [examenId, setExamenId] = useState('');
+  // Desde la importacion de estudiantes se llega con ?examen=ID: el reporte se abre con ese examen.
+  const [params] = useSearchParams();
+  const examenInicial = params.get('examen') ?? '';
+  const [examenId, setExamenId] = useState(examenInicial);
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [nivel, setNivel] = useState('');
@@ -19,6 +23,15 @@ export default function ReporteIntentos() {
   const [error, setError] = useState('');
   const [generando, setGenerando] = useState(false);
   const [reporte, setReporte] = useState(null);
+
+  const autoGenerado = useRef(false);
+  useEffect(() => {
+    if (examenInicial && !autoGenerado.current) {
+      autoGenerado.current = true;
+      generar();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function generar() {
     setError('');

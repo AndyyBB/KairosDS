@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateUsuarioRequest;
 use App\Mail\CuentaCreada;
 use App\Models\Role;
 use App\Models\Usuario;
+use App\Rules\CorreoPermitido;
 use App\Support\Historial;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -86,6 +87,19 @@ class UsuarioController extends Controller
 
         $data = $request->validated();
         $yo = $request->user();
+
+        // Presentacion final: la cuenta principal del sistema solo la modifica ella misma, y su
+        // rol y estado no se cambian.
+        if ($usuario->esPrincipal()) {
+            if (! $yo?->esPrincipal()) {
+                return response()->json(['message' => 'La cuenta principal del sistema no se puede modificar.'], 403);
+            }
+            if ((array_key_exists('rol_id', $data) && (int) $data['rol_id'] !== (int) $usuario->rol_id)
+                || (array_key_exists('activo', $data) && ! $data['activo'])) {
+                return response()->json(['message' => 'No se puede cambiar el rol ni desactivar la cuenta principal del sistema.'], 422);
+            }
+        }
+
         $cambiaRol = array_key_exists('rol_id', $data) && (int) $data['rol_id'] !== (int) $usuario->rol_id;
 
         if ($cambiaRol && $yo?->id === $usuario->id) {
@@ -103,6 +117,18 @@ class UsuarioController extends Controller
             if ($usuario->esAdministrador() && $this->adminsActivos() <= 1) {
                 return $this->errorCampo('activo', 'No se puede desactivar al único administrador activo.');
             }
+        }
+
+        // Presentacion final: un usuario cuyo correo no tiene un dominio permitido no se puede activar.
+        if (array_key_exists('activo', $data) && $data['activo'] && ! $usuario->activo
+            && ! CorreoPermitido::permitido((string) $usuario->correo_electronico)) {
+            $dominio = substr(strrchr((string) $usuario->correo_electronico, '@') ?: '', 1);
+
+            return $this->errorCampo('activo', "No se puede activar: el dominio @{$dominio} no está en la lista de dominios permitidos.");
+        }
+        // Un cambio de estado hecho a mano ya no depende del dominio.
+        if (array_key_exists('activo', $data) && (bool) $data['activo'] !== (bool) $usuario->activo) {
+            $data['inactivo_por_dominio'] = false;
         }
 
         if (! empty($data['password'])) {
@@ -141,6 +167,10 @@ class UsuarioController extends Controller
         }
         if ($request->user()?->id === $usuario->id) {
             return response()->json(['message' => 'No puedes eliminar tu propia cuenta.'], 409);
+        }
+        // Presentacion final: la cuenta principal del sistema no se elimina.
+        if ($usuario->esPrincipal()) {
+            return response()->json(['message' => 'La cuenta principal del sistema no se puede eliminar.'], 409);
         }
         if ($usuario->esAdministrador() && $usuario->activo && $this->adminsActivos() <= 1) {
             return response()->json(['message' => 'No se puede eliminar al único administrador activo.'], 409);

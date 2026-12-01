@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\PrimeraMayuscula;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Ingreso extends Model
 {
+    use PrimeraMayuscula;
+
+    // Presentacion final: estos textos se guardan con la primera letra en mayuscula.
+    protected array $camposPrimeraMayuscula = ['observacion', 'observacion_salida'];
+
     protected $table = 'ingresos';
 
     protected $fillable = [

@@ -68,8 +68,8 @@ function Resumen({ base }) {
 // Pantalla principal: calendario interactivo de examenes (HU-40, para los roles que pueden
 // ver los examenes) y un acceso por modulo permitido, con su dato principal.
 export default function Home() {
-  const { usuario, tiene, esAdministrador, rol } = useAuth();
-  const modulos = modulosPermitidos(tiene, esAdministrador, rol).filter((m) => m.to !== '/');
+  const { usuario, tiene, esAdministrador, esPrincipal, rol } = useAuth();
+  const modulos = modulosPermitidos(tiene, esAdministrador, rol, esPrincipal).filter((m) => m.to !== '/');
 
   return (
     <div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../api/client';
+import { nombrePropio } from '../../utils/texto';
 import { erroresCampos, primerError } from '../../api/errores';
 import { useAuth } from '../../api/AuthContext';
 import BotonesFormulario from '../../components/BotonesFormulario';
@@ -171,8 +172,8 @@ export default function EstudianteForm({ modo = 'registrar' }) {
     const payload = {
       codigo_universitario: form.codigo_universitario,
       documento_identidad: form.documento_identidad,
-      nombres: form.nombres.trim(),
-      apellidos: form.apellidos.trim(),
+      nombres: nombrePropio(form.nombres),
+      apellidos: nombrePropio(form.apellidos),
       correo_institucional: form.correo_institucional,
       carreras: carrerasElegidas,
     };
@@ -296,6 +297,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
               value={form.nombres}
               disabled={datosFijos}
               onChange={(e) => set('nombres', e.target.value)}
+              onBlur={(e) => set('nombres', nombrePropio(e.target.value))}
             />
           </Campo>
 
@@ -306,6 +308,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
               value={form.apellidos}
               disabled={datosFijos}
               onChange={(e) => set('apellidos', e.target.value)}
+              onBlur={(e) => set('apellidos', nombrePropio(e.target.value))}
             />
           </Campo>
         </div>
