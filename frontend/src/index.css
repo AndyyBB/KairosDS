@@ -308,3 +308,6 @@ html.dark .inicio-placa {
   background: radial-gradient(circle at 50% 40%, #f4fbfb 0%, #d9f1ef 75%);
   box-shadow: 0 20px 40px -18px rgb(0 0 0 / 0.6);
 }
+
+/* Logo de la bienvenida: en modo oscuro va sobre una placa clara para que se lea. */
+html.dark .inicio-logo { background: radial-gradient(circle at 50% 40%, #f4fbfb 0%, #d9f1ef 80%); border-radius: 1.5rem; padding: 1.75rem; }
