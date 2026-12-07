@@ -309,5 +309,8 @@ html.dark .inicio-placa {
   box-shadow: 0 20px 40px -18px rgb(0 0 0 / 0.6);
 }
 
-/* Logo de la bienvenida: en modo oscuro va sobre una placa clara para que se lea. */
-html.dark .inicio-logo { background: radial-gradient(circle at 50% 40%, #f4fbfb 0%, #d9f1ef 80%); border-radius: 1.5rem; padding: 1.75rem; }
+/* Logo completo de Kairos: en modo oscuro se aclara (sin placa) para que se lea sobre el fondo oscuro. */
+html.dark .logo-kairos { filter: brightness(1.4) saturate(1.1); }
+
+/* Placa clara del logo (se mantiene clara tambien en modo oscuro). */
+.logo-placa { background: radial-gradient(circle at 50% 40%, #ffffff 0%, #e6f7f5 80%); box-shadow: inset 0 0 0 1px rgb(62 189 185 / 0.2); }

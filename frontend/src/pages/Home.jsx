@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { useAuth } from '../api/AuthContext';
 import logo from '../assets/kairos-logo.png';
+import CalendarioExamenes from '../components/CalendarioExamenes';
 import { AlertaIcon, ClipboardCheckIcon, IdCardIcon, ReporteIcon, ShieldIcon, StudentIcon } from '../components/Iconos';
 
 // Presentacion final (observacion de la ingeniera): la pantalla de Inicio es una pagina de
 // bienvenida de Kairos Digital Systems S.R.L., junto al menu lateral y con fondo blanco para que
 // el menu y la pagina se vean como una sola superficie. Es lo primero que se ve al iniciar
-// sesion. El calendario de examenes (HU-40) esta en "Exámenes > Calendario de exámenes".
+// sesion. Incluye el calendario interactivo de examenes (HU-40).
 
 // Lo que hace el sistema (requerimientos de la propuesta tecnica).
 const FUNCIONES = [
@@ -107,7 +108,7 @@ export default function Home() {
 
         <div className="relative flex justify-center lg:justify-end">
           <div className="inicio-brillo pointer-events-none absolute left-1/2 top-1/2 h-[26rem] w-[26rem] -translate-x-1/2 -translate-y-1/2 rounded-full" aria-hidden="true" />
-          <img src={logo} alt="Kairos Digital Systems" className="inicio-logo relative w-full max-w-[260px] sm:max-w-[360px] select-none" draggable="false" />
+          <img src={logo} alt="Kairos Digital Systems" className="logo-kairos relative w-full max-w-[260px] sm:max-w-[360px] select-none" draggable="false" />
         </div>
       </section>
 
@@ -130,6 +131,13 @@ export default function Home() {
               }
             />
           ))}
+        </section>
+      )}
+
+      {/* HU-40: calendario interactivo de examenes (para quien puede ver los examenes) */}
+      {tiene('examenes.ver') && (
+        <section className="pt-14 lg:pt-16" aria-label="Calendario de exámenes">
+          <CalendarioExamenes />
         </section>
       )}
 

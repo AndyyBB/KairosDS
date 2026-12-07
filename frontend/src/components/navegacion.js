@@ -63,8 +63,6 @@ export const MODULOS = [
     descripcion: 'Programación de exámenes y habilitación de estudiantes.',
     items: [
       { to: '/examenes/lista', label: 'Lista de exámenes', permiso: 'examenes.ver', tambien: ['/examenes/datos'] },
-      // Presentacion final: el calendario interactivo (HU-40) sale de Inicio y queda aqui.
-      { to: '/examenes/calendario', label: 'Calendario de exámenes', permiso: 'examenes.ver', hu: 'HU-40' },
       { to: '/examenes/programar', label: 'Programar examen', permiso: 'examenes.registrar', hu: 'HU-02' },
       { to: '/examenes/editar', label: 'Editar examen', permiso: 'examenes.editar', hu: 'HU-08' },
       { to: '/examenes/eliminar', label: 'Eliminar examen', permiso: 'examenes.eliminar', hu: 'HU-09' },

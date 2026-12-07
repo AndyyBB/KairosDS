@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import KairosLogo from '../../components/KairosLogo';
+import MarcoAcceso from '../../components/MarcoAcceso';
 import { Etiqueta, MailIcon } from '../../components/Iconos';
 
 // Sprint 4 (bug HU-39): formato estricto, el mismo que valida el backend (CorreoPermitido::FORMATO).
@@ -40,55 +41,54 @@ export default function RecuperarContrasena() {
     }
   }
 
+  // Presentacion final: mismo estilo que la pantalla de Inicio (components/MarcoAcceso.jsx).
   return (
-    <div className="min-h-screen flex items-center justify-center bg-kairos-gradient px-4">
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl ring-1 ring-white/20 p-8">
-        <div className="flex flex-col items-center gap-3 mb-5">
-          <KairosLogo size={56} />
-          <div className="text-center">
-            <h1 className="text-lg font-semibold text-gray-800">Recuperar contraseña</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Ingresa el correo con el que inicias sesión y te enviaremos una contraseña temporal.
-            </p>
-          </div>
+    <MarcoAcceso>
+      <div className="mb-6">
+        <div className="mb-6 flex justify-center lg:hidden">
+          <KairosLogo size={64} />
         </div>
-
-        {exito && (
-          <div role="status" className="mb-4 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">
-            {exito}
-          </div>
-        )}
-
-        <form onSubmit={enviar} noValidate className="space-y-4">
-          <div>
-            <Etiqueta icon={<MailIcon />}>Correo electrónico</Etiqueta>
-            <input
-              type="text"
-              inputMode="email"
-              autoComplete="username"
-              className="input"
-              value={correo}
-              onChange={(e) => {
-                setCorreo(e.target.value);
-                setError('');
-              }}
-            />
-            {error && <p className="text-sm text-red-600 mt-1">{error}</p>}
-          </div>
-          <button
-            type="submit"
-            disabled={enviando}
-            className="w-full bg-kairos-gradient text-white rounded-lg py-2 text-sm font-medium shadow-glow disabled:opacity-60"
-          >
-            {enviando ? 'Enviando...' : 'Enviar contraseña temporal'}
-          </button>
-          <p className="text-center text-sm">
-            <Link to="/login" className="text-kairos-600 font-medium hover:underline">
-              Volver al inicio de sesión
-            </Link>
-          </p>
-        </form>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-800">Recuperar contraseña</h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Ingresa el correo con el que inicias sesión y te enviaremos una contraseña temporal.
+        </p>
       </div>
-    </div>
+
+      {exito && (
+        <div role="status" className="mb-4 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">
+          {exito}
+        </div>
+      )}
+
+      <form onSubmit={enviar} noValidate className="space-y-4">
+        <div>
+          <Etiqueta icon={<MailIcon />}>Correo electrónico</Etiqueta>
+          <input
+            type="text"
+            inputMode="email"
+            autoComplete="username"
+            className="input"
+            value={correo}
+            onChange={(e) => {
+              setCorreo(e.target.value);
+              setError('');
+            }}
+          />
+          {error && <p className="text-sm text-red-600 mt-1">{error}</p>}
+        </div>
+        <button
+          type="submit"
+          disabled={enviando}
+          className="w-full rounded-xl bg-kairos-gradient py-3 text-sm font-semibold text-white shadow-glow transition hover:shadow-glow-lg hover:brightness-110 disabled:opacity-60"
+        >
+          {enviando ? 'Enviando...' : 'Enviar contraseña temporal'}
+        </button>
+        <p className="text-center text-sm">
+          <Link to="/login" className="text-kairos-700 font-semibold hover:underline">
+            Volver al inicio de sesión
+          </Link>
+        </p>
+      </form>
+    </MarcoAcceso>
   );
 }

@@ -6,7 +6,6 @@ import EntrarModulo, { RedirigirConId } from './components/EntrarModulo';
 import Login from './pages/Auth/Login';
 import RecuperarContrasena from './pages/Auth/RecuperarContrasena';
 import Home from './pages/Home';
-import CalendarioDeExamenes from './pages/Examenes/CalendarioDeExamenes';
 import EstudianteForm from './pages/Estudiantes/EstudianteForm';
 import EstudiantesList from './pages/Estudiantes/EstudiantesList';
 import RegistrarAmbiente from './pages/Ambientes/RegistrarAmbiente';
@@ -83,7 +82,8 @@ export default function App() {
         {/* Examenes: Lista, Programar, Editar, Eliminar, Inscribir, Habilitar y Deshabilitar estudiantes */}
         <Route path="examenes" element={<EntrarModulo base="/examenes" />} />
         <Route path="examenes/lista" element={con('examenes.ver', <ExamenesList />)} />
-        <Route path="examenes/calendario" element={con('examenes.ver', <CalendarioDeExamenes />)} />
+        {/* El calendario de examenes (HU-40) esta en Inicio. */}
+        <Route path="examenes/calendario" element={<Navigate to="/" replace />} />
         <Route path="examenes/programar" element={con('examenes.registrar', <ProgramarExamen key="registrar" modo="registrar" />)} />
         <Route path="examenes/datos/:id" element={con('examenes.ver', <ProgramarExamen key="datos" modo="datos" />)} />
         <Route path="examenes/editar" element={con('examenes.editar', <ProgramarExamen key="editar" modo="editar" />)} />
