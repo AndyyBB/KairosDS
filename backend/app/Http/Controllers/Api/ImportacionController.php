@@ -12,7 +12,6 @@ use App\Models\InscripcionExamen;
 use App\Models\IntentoIngreso;
 use App\Models\TipoIncidencia;
 use App\Support\Historial;
-use App\Support\Riesgo;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,10 +37,6 @@ class ImportacionController extends Controller
 
     // Tipo de incidencia de los duplicados de la importacion.
     public const TIPO_DUPLICADO = 'DUPLICADO';
-
-    // Presentacion final: estudiantes que ya estaban inscritos en el examen (lista importada
-    // otra vez). No se vuelven a inscribir y quedan en la central de riesgos con su incidencia.
-    public const TIPO_INSCRIPCION_REPETIDA = 'INSCRIPCION_REPETIDA';
 
     // Plantilla vacia con las columnas del formato valido.
     public function plantilla()
@@ -76,7 +71,6 @@ class ImportacionController extends Controller
             'filas.*.correo_institucional' => ['nullable'],
             'filas.*.carrera' => ['nullable'],
             'confirmar' => ['sometimes', 'boolean'],
-            'archivo' => ['nullable', 'string', 'max:255'],
         ], [
             'filas.required' => 'El archivo no tiene estudiantes.',
             'filas.min' => 'El archivo no tiene estudiantes.',
@@ -112,11 +106,8 @@ class ImportacionController extends Controller
 
         $usuarioId = $request->user()->id;
         $tipoDuplicado = $this->tipoDuplicado();
-        $tipoRepetida = $this->tipoInscripcionRepetida();
 
-        $archivo = trim((string) ($data['archivo'] ?? '')) ?: 'Lista de Excel';
-
-        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado, $tipoRepetida, $resumen, $archivo) {
+        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado) {
             $hoy = now('America/La_Paz')->toDateString();
             $ahora = Carbon::now();
 
@@ -164,7 +155,9 @@ class ImportacionController extends Controller
                 }
 
                 // Ya estaba inscrito en este examen (la lista se importo otra vez): no se vuelve
-                // a inscribir. La importacion repetida se registra una sola vez, abajo.
+                // a inscribir. Presentacion final (observacion de la ingeniera): una importacion
+                // repetida es un error de quien importa (docente o administrador), no un riesgo,
+                // por eso NO va a la central de riesgos: solo se muestra una advertencia.
                 if ($f['estado'] === 'inscrito') {
                     continue;
                 }
@@ -190,31 +183,6 @@ class ImportacionController extends Controller
                     'intento_id' => $intento->id,
                 ]);
             }
-
-            // Importacion repetida: UN solo registro en la central de riesgos (no uno por
-            // estudiante), con el nombre del archivo y cuantos estudiantes ya estaban inscritos.
-            if ($resumen['ya_inscritos'] > 0) {
-                $n = $resumen['ya_inscritos'];
-                $intento = IntentoIngreso::create([
-                    'examen_id' => $examen->id,
-                    'estudiante_id' => null,
-                    'codigo_ingresado' => mb_substr($archivo, 0, 30),
-                    'motivo_rechazo' => Riesgo::INSCRIPCION_REPETIDA,
-                    'fecha_hora' => $ahora,
-                    'usuario_id' => $usuarioId,
-                ]);
-                Incidencia::create([
-                    'examen_id' => $examen->id,
-                    'estudiante_id' => null,
-                    'tipo_incidencia_id' => $tipoRepetida,
-                    'descripcion' => mb_substr('Se intentó importar otra vez una lista de Excel ('.$archivo.') al examen: '
-                        .($n === 1 ? '1 estudiante ya estaba inscrito' : "{$n} estudiantes ya estaban inscritos")
-                        .' y no se volvieron a inscribir.', 0, 1000),
-                    'fecha_hora' => $ahora,
-                    'usuario_id' => $usuarioId,
-                    'intento_id' => $intento->id,
-                ]);
-            }
         });
 
         $examen->loadMissing('materia');
@@ -223,7 +191,7 @@ class ImportacionController extends Controller
             'Estudiantes',
             'Importación de la lista de estudiantes del examen '.($examen->materia?->nombre ?? $examen->id)
                 .' del '.$examen->fecha?->format('d/m/Y').': '.$resumen['nuevos'].' registrados, inscritos y habilitados; '
-                .$resumen['existentes'].' ya registrados inscritos y habilitados; '.$resumen['ya_inscritos'].' ya estaban inscritos (enviados a la central de riesgos); '
+                .$resumen['existentes'].' ya registrados inscritos y habilitados; '.$resumen['ya_inscritos'].' ya estaban inscritos; '
                 .$resumen['duplicados'].' duplicados enviados a la central de riesgos.',
             $examen
         );
@@ -246,13 +214,15 @@ class ImportacionController extends Controller
         }
 
         // Importacion repetida (la lista traia estudiantes ya inscritos en el examen): el frontend
-        // muestra la advertencia de que fue enviada a la central de riesgos.
+        // muestra una advertencia. No se registra en la central de riesgos.
         return response()->json([
             'message' => $mensaje,
             'filas' => $revision,
             'resumen' => $resumen,
             'importacion_repetida' => $resumen['ya_inscritos'] > 0,
-            'aviso_repetida' => 'La importación repetida fue enviada a la central de riesgos.',
+            'aviso_repetida' => $resumen['ya_inscritos'] === 1
+                ? '1 estudiante de la lista ya estaba inscrito en este examen y no se volvió a inscribir.'
+                : $resumen['ya_inscritos'].' estudiantes de la lista ya estaban inscritos en este examen y no se volvieron a inscribir.',
         ], 201);
     }
 
@@ -418,14 +388,6 @@ class ImportacionController extends Controller
         }
 
         return $resultado;
-    }
-
-    private function tipoInscripcionRepetida(): int
-    {
-        return TipoIncidencia::firstOrCreate(
-            ['codigo' => self::TIPO_INSCRIPCION_REPETIDA],
-            ['descripcion' => 'Importación repetida de la lista de estudiantes']
-        )->id;
     }
 
     private function tipoDuplicado(): int

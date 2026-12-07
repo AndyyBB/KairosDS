@@ -11,6 +11,7 @@ import {
   ReporteIcon,
   HistorialIcon,
   BaseDatosIcon,
+  LlaveIcon,
 } from './Iconos';
 
 // Menu del sistema. Cada accion es una pantalla independiente del menu de su modulo:
@@ -20,12 +21,15 @@ import {
 // pantalla permitida.
 // HU-17 (10): solo se muestran las pantallas que el rol tiene permitidas en "Roles y
 // permisos" (Registrar, Editar y Eliminar de cada modulo; la lista se ve con cualquiera).
+// Presentacion final: "seccion" agrupa los modulos en el menu lateral (Gestion academica,
+// Control y seguimiento, Administracion).
 export const MODULOS = [
   { to: '/', label: 'Inicio', icon: HomeIcon, exacto: true },
   {
     base: '/estudiantes',
     modulo: 'estudiantes',
     label: 'Estudiantes',
+    seccion: 'Gestión académica',
     icon: StudentIcon,
     descripcion: 'Datos personales y académicos de los estudiantes.',
     items: [
@@ -40,6 +44,7 @@ export const MODULOS = [
     base: '/ambientes',
     modulo: 'ambientes',
     label: 'Ambientes',
+    seccion: 'Gestión académica',
     icon: BuildingIcon,
     descripcion: 'Aulas y laboratorios disponibles para los exámenes.',
     items: [
@@ -53,10 +58,13 @@ export const MODULOS = [
     base: '/examenes',
     modulo: 'examenes',
     label: 'Exámenes',
+    seccion: 'Gestión académica',
     icon: ExamIcon,
     descripcion: 'Programación de exámenes y habilitación de estudiantes.',
     items: [
       { to: '/examenes/lista', label: 'Lista de exámenes', permiso: 'examenes.ver', tambien: ['/examenes/datos'] },
+      // Presentacion final: el calendario interactivo (HU-40) sale de Inicio y queda aqui.
+      { to: '/examenes/calendario', label: 'Calendario de exámenes', permiso: 'examenes.ver', hu: 'HU-40' },
       { to: '/examenes/programar', label: 'Programar examen', permiso: 'examenes.registrar', hu: 'HU-02' },
       { to: '/examenes/editar', label: 'Editar examen', permiso: 'examenes.editar', hu: 'HU-08' },
       { to: '/examenes/eliminar', label: 'Eliminar examen', permiso: 'examenes.eliminar', hu: 'HU-09' },
@@ -76,6 +84,7 @@ export const MODULOS = [
     base: '/control-ingreso',
     modulo: 'control_ingreso',
     label: 'Control de ingreso',
+    seccion: 'Control y seguimiento',
     icon: ClipboardCheckIcon,
     descripcion: 'Verificación de identidad y registro de ingresos.',
     // Sprint 4: el modulo tiene una sola pantalla, por eso en el menu lateral aparece
@@ -87,9 +96,47 @@ export const MODULOS = [
     ],
   },
   {
+    base: '/consultas',
+    label: 'Consultas',
+    seccion: 'Control y seguimiento',
+    icon: BuscarIcon,
+    descripcion: 'Motivo de inhabilitación y estudiantes ingresados.',
+    items: [
+      { to: '/consultas/motivo', label: 'Motivo de inhabilitación', permiso: 'control_ingreso.ver', hu: 'HU-05' },
+      // HU-18: Administrador, Docente o roles con permiso sobre Control de ingreso.
+      { to: '/consultas/ingresados', label: 'Estudiantes ingresados', permiso: 'control_ingreso.ver', roles: ['administrador', 'docente'], hu: 'HU-18' },
+    ],
+  },
+  {
+    base: '/incidencias',
+    label: 'Incidencias',
+    seccion: 'Control y seguimiento',
+    icon: AlertaIcon,
+    descripcion: 'Expulsiones y situaciones excepcionales durante el examen.',
+    items: [
+      { to: '/incidencias/expulsion', label: 'Registrar expulsión', permiso: 'control_ingreso.registrar', hu: 'HU-24' },
+      { to: '/incidencias/situacion', label: 'Registrar situación excepcional', permiso: 'control_ingreso.registrar', hu: 'HU-25' },
+    ],
+  },
+  {
+    base: '/reportes',
+    label: 'Reportes',
+    seccion: 'Control y seguimiento',
+    icon: ReporteIcon,
+    descripcion: 'Asistencia, ausentismo, intentos indebidos y registrados por examen.',
+    items: [
+      { to: '/reportes/asistencia', label: 'Reporte de asistencia', roles: ['administrador', 'docente'], hu: 'HU-19' },
+      { to: '/reportes/ausentismo', label: 'Reporte de ausentismo', roles: ['administrador', 'docente'], hu: 'HU-20' },
+      // Presentacion final: el reporte de intentos de ingreso indebido pasa a llamarse "Central de riesgos".
+      { to: '/reportes/intentos', label: 'Central de riesgos', roles: ['administrador', 'docente'], hu: 'HU-21' },
+      { to: '/reportes/registrados', label: 'Estudiantes registrados', roles: ['administrador', 'docente'], hu: 'HU-22' },
+    ],
+  },
+  {
     base: '/usuarios',
     modulo: 'usuarios',
     label: 'Usuarios',
+    seccion: 'Administración',
     icon: UsersIcon,
     descripcion: 'Cuentas de docentes y personal de control de ingreso.',
     items: [
@@ -104,42 +151,9 @@ export const MODULOS = [
     ],
   },
   {
-    base: '/consultas',
-    label: 'Consultas',
-    icon: BuscarIcon,
-    descripcion: 'Motivo de inhabilitación y estudiantes ingresados.',
-    items: [
-      { to: '/consultas/motivo', label: 'Motivo de inhabilitación', permiso: 'control_ingreso.ver', hu: 'HU-05' },
-      // HU-18: Administrador, Docente o roles con permiso sobre Control de ingreso.
-      { to: '/consultas/ingresados', label: 'Estudiantes ingresados', permiso: 'control_ingreso.ver', roles: ['administrador', 'docente'], hu: 'HU-18' },
-    ],
-  },
-  {
-    base: '/incidencias',
-    label: 'Incidencias',
-    icon: AlertaIcon,
-    descripcion: 'Expulsiones y situaciones excepcionales durante el examen.',
-    items: [
-      { to: '/incidencias/expulsion', label: 'Registrar expulsión', permiso: 'control_ingreso.registrar', hu: 'HU-24' },
-      { to: '/incidencias/situacion', label: 'Registrar situación excepcional', permiso: 'control_ingreso.registrar', hu: 'HU-25' },
-    ],
-  },
-  {
-    base: '/reportes',
-    label: 'Reportes',
-    icon: ReporteIcon,
-    descripcion: 'Asistencia, ausentismo, intentos indebidos y registrados por examen.',
-    items: [
-      { to: '/reportes/asistencia', label: 'Reporte de asistencia', roles: ['administrador', 'docente'], hu: 'HU-19' },
-      { to: '/reportes/ausentismo', label: 'Reporte de ausentismo', roles: ['administrador', 'docente'], hu: 'HU-20' },
-      // Presentacion final: el reporte de intentos de ingreso indebido pasa a llamarse "Central de riesgos".
-      { to: '/reportes/intentos', label: 'Central de riesgos', roles: ['administrador', 'docente'], hu: 'HU-21' },
-      { to: '/reportes/registrados', label: 'Estudiantes registrados', roles: ['administrador', 'docente'], hu: 'HU-22' },
-    ],
-  },
-  {
     to: '/roles-permisos',
     label: 'Roles y permisos',
+    seccion: 'Administración',
     icon: ShieldIcon,
     soloAdmin: true,
     descripcion: 'Permisos de cada rol sobre los módulos del sistema.',
@@ -147,13 +161,15 @@ export const MODULOS = [
   {
     to: '/historial-permisos',
     label: 'Historial de permisos',
-    icon: HistorialIcon,
+    seccion: 'Administración',
+    icon: LlaveIcon,
     soloAdmin: true,
     descripcion: 'Desde cuándo y hasta cuándo cada rol tuvo cada permiso (HU-36).',
   },
   {
     to: '/historial',
     label: 'Historial de operaciones',
+    seccion: 'Administración',
     icon: HistorialIcon,
     soloAdmin: true,
     descripcion: 'Operaciones realizadas en el sistema, con su usuario, fecha y hora.',
@@ -162,6 +178,7 @@ export const MODULOS = [
     // Presentacion final: dos pantallas, "Generar respaldo" y "Registros pasados".
     base: '/respaldos',
     label: 'Respaldar registros',
+    seccion: 'Administración',
     icon: BaseDatosIcon,
     descripcion: 'Copia de seguridad de todos los registros del sistema y respaldos anteriores (HU-28).',
     items: [

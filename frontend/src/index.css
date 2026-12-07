@@ -273,3 +273,38 @@ html.dark .tablas-moviles table td::before { color: var(--oscuro-teal); }
 
 /* Sombras mas suaves sobre el fondo oscuro */
 html.dark .shadow-md, html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl { box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.55); }
+
+/* ---------- Presentacion final: menu lateral e Inicio ---------- */
+/* Barra de desplazamiento fina del menu: casi invisible hasta pasar el mouse. */
+.menu-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.menu-scroll:hover { scrollbar-color: rgb(24 100 102 / 0.28) transparent; }
+.menu-scroll::-webkit-scrollbar { width: 6px; }
+.menu-scroll::-webkit-scrollbar-track { background: transparent; }
+.menu-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
+.menu-scroll:hover::-webkit-scrollbar-thumb { background: rgb(24 100 102 / 0.28); }
+html.dark .menu-scroll:hover { scrollbar-color: rgb(62 189 185 / 0.3) transparent; }
+html.dark .menu-scroll:hover::-webkit-scrollbar-thumb { background: rgb(62 189 185 / 0.3); }
+
+/* Nombre de cada icono con el menu oculto. */
+.menu-ayuda { background: #082628; color: #fff; }
+html.dark .menu-ayuda { background: #e6f4f3; color: #082628; }
+
+/* Texto con el degradado de Kairos (titulo de bienvenida). */
+.texto-kairos {
+  background-image: linear-gradient(135deg, #164346 0%, #1a7d7e 50%, #3ebdb9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html.dark .texto-kairos { background-image: linear-gradient(135deg, #a8ebe6 0%, #3ebdb9 100%); }
+
+/* Brillo decorativo y placa del logo en la bienvenida. */
+.inicio-brillo { background: radial-gradient(circle, rgb(62 189 185 / 0.22) 0%, rgb(62 189 185 / 0) 70%); }
+.inicio-placa {
+  background: radial-gradient(circle at 50% 40%, #ffffff 0%, #eefcfb 70%);
+  box-shadow: inset 0 0 0 1px rgb(62 189 185 / 0.18), 0 20px 40px -18px rgb(8 38 40 / 0.25);
+}
+html.dark .inicio-placa {
+  background: radial-gradient(circle at 50% 40%, #f4fbfb 0%, #d9f1ef 75%);
+  box-shadow: 0 20px 40px -18px rgb(0 0 0 / 0.6);
+}

@@ -4,7 +4,7 @@ import api from '../api/client';
 import { primerError } from '../api/errores';
 import { CalendarIcon } from './Iconos';
 
-// HU-40: calendario interactivo de examenes en la pantalla de Inicio.
+// HU-40: calendario interactivo de examenes (Exámenes > Calendario de exámenes).
 // Muestra por mes los examenes programados (y los que estan en curso o ya finalizaron).
 // Al hacer clic en un dia se listan sus examenes; al hacer clic en un examen se abren
 // sus datos ("Datos del examen").
@@ -118,7 +118,7 @@ export default function CalendarioExamenes() {
             <CalendarIcon size={20} />
           </div>
           <div>
-            <h2 className="font-semibold text-gray-800">Calendario de exámenes</h2>
+            <h2 className="font-semibold text-gray-800">Exámenes del mes</h2>
             <p className="text-xs text-gray-500">
               {cargando ? 'Cargando…' : `${totalMes} ${totalMes === 1 ? 'examen' : 'exámenes'} en ${MESES[vista.mes].toLowerCase()}`} · haz clic
               en un examen para ver sus datos

@@ -309,7 +309,7 @@ const ESTADOS = {
   nuevo: { texto: 'Se importará', clase: 'bg-kairos-gradient text-white' },
   // Presentacion final: ya registrado con los mismos datos (por ejemplo, la lista de otro examen).
   existente: { texto: 'Ya registrado', clase: 'bg-kairos-100 text-kairos-800' },
-  // Ya inscrito en este examen (lista importada otra vez): va a la central de riesgos.
+  // Ya inscrito en este examen (lista importada otra vez): no se vuelve a inscribir.
   inscrito: { texto: 'Ya inscrito', clase: 'bg-orange-100 text-orange-800' },
   duplicado: { texto: 'Duplicado', clase: 'bg-amber-100 text-amber-800' },
   error: { texto: 'Con error', clase: 'bg-red-100 text-red-700' },
@@ -325,8 +325,8 @@ function PanelImportar({ examenId, onNoProgramado }) {
   const [trabajando, setTrabajando] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
-  // Importacion repetida (ventana de advertencia).
-  const [repetida, setRepetida] = useState(false);
+  // Importacion repetida (ventana de advertencia): texto del aviso.
+  const [repetida, setRepetida] = useState('');
 
   function limpiar() {
     setArchivo(null);
@@ -384,19 +384,19 @@ function PanelImportar({ examenId, onNoProgramado }) {
     if (!r || r.errores > 0) return;
     let texto = `¿Importar la lista al examen? ${r.nuevos} estudiante(s) nuevos quedarán registrados, inscritos y habilitados.`;
     if (r.existentes > 0) texto += ` ${r.existentes} ya registrado(s) se inscribirán y habilitarán en este examen.`;
-    if (r.ya_inscritos > 0) texto += ' La lista ya fue importada a este examen: la importación repetida irá a la central de riesgos.';
+    if (r.ya_inscritos > 0) texto += ` ${r.ya_inscritos} ya estaban inscritos en este examen y no se volverán a inscribir.`;
     if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado(s) no se importarán y quedarán como incidencia en la central de riesgos.`;
     if (!confirm(texto)) return;
     setTrabajando('Importando estudiantes...');
     setError('');
     try {
-      const res = await api.post(`/examenes/${examenId}/importar-estudiantes`, { filas: filasExcel, confirmar: true, archivo: archivo?.name });
+      const res = await api.post(`/examenes/${examenId}/importar-estudiantes`, { filas: filasExcel, confirmar: true });
       limpiar();
       const rr = res.data.resumen ?? {};
       if (res.data.importacion_repetida) {
         // Importacion repetida: solo la advertencia. El mensaje verde aparece unicamente si
         // tambien se importaron estudiantes nuevos, ya registrados o duplicados.
-        setRepetida(true);
+        setRepetida(res.data.aviso_repetida || 'Los estudiantes de la lista ya estaban inscritos en este examen.');
         if (rr.nuevos + rr.existentes + rr.duplicados > 0) setMensaje(res.data.message);
       } else {
         setMensaje(res.data.message);
@@ -429,7 +429,7 @@ function PanelImportar({ examenId, onNoProgramado }) {
     <>
       <Aviso mensaje={mensaje} onCerrar={() => setMensaje('')} />
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
-      {repetida && <VentanaImportacionRepetida onCerrar={() => setRepetida(false)} />}
+      {repetida && <VentanaImportacionRepetida aviso={repetida} onCerrar={() => setRepetida('')} />}
 
       <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-3">
         <label className="block text-sm font-medium text-gray-600 mb-2">Archivo de Excel</label>
@@ -566,8 +566,9 @@ function PanelImportar({ examenId, onNoProgramado }) {
 }
 
 // Ventana de advertencia: la lista se importo otra vez al mismo examen (traia estudiantes que ya
-// estaban inscritos). La importacion repetida queda en la central de riesgos.
-function VentanaImportacionRepetida({ onCerrar }) {
+// estaban inscritos). Presentacion final (observacion de la ingeniera): es un error de quien
+// importa, no un riesgo, por eso solo se avisa y NO se registra en la central de riesgos.
+function VentanaImportacionRepetida({ aviso, onCerrar }) {
   useEffect(() => {
     const tecla = (e) => e.key === 'Escape' && onCerrar();
     window.addEventListener('keydown', tecla);
@@ -587,9 +588,10 @@ function VentanaImportacionRepetida({ onCerrar }) {
           </div>
           <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-xl leading-none opacity-80 hover:opacity-100">✕</button>
         </div>
-        <p className="px-5 py-4 text-sm text-gray-700">
-          La importación repetida fue enviada a la <strong>central de riesgos</strong>.
-        </p>
+        <div className="px-5 py-4 text-sm text-gray-700">
+          <p>Esta lista ya había sido importada a este examen.</p>
+          <p className="mt-2">{aviso}</p>
+        </div>
         <div className="flex justify-end border-t border-gray-100 px-5 py-3">
           <button type="button" onClick={onCerrar} autoFocus className="rounded-lg bg-kairos-gradient px-5 py-2 text-sm font-medium text-white shadow-sm hover:opacity-95">
             Entendido

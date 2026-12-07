@@ -1,43 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../api/AuthContext';
-import KairosLogo from './KairosLogo';
+import icono from '../assets/kairos-icono.png';
 import { LockIcon, LogoutIcon } from './Iconos';
 import { modulosPermitidos, rutaDeItem } from './navegacion';
 import { useTablasMoviles } from './TablasMoviles';
 import { guardarTema, temaGuardado } from '../utils/tema';
 
-// Presentacion final: boton para cambiar entre modo claro y modo oscuro.
-function BotonTema({ compacto = false, className = '' }) {
-  const [tema, setTema] = useState(temaGuardado);
-  const oscuro = tema === 'oscuro';
-  function cambiar() {
-    const nuevo = oscuro ? 'claro' : 'oscuro';
-    guardarTema(nuevo);
-    setTema(nuevo);
-  }
-  const texto = oscuro ? 'Modo claro' : 'Modo oscuro';
-  return (
-    <button
-      type="button"
-      onClick={cambiar}
-      title={compacto ? texto : undefined}
-      aria-label={texto}
-      aria-pressed={oscuro}
-      className={`flex items-center justify-center gap-2 text-sm border border-gray-300 text-gray-700 rounded-lg py-1.5 hover:bg-gray-50 ${className}`}
-    >
-      {oscuro ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-        </svg>
-      )}
-      {!compacto && texto}
-    </button>
+// Presentacion final: menu lateral renovado. Los modulos se agrupan por seccion (Gestion
+// academica, Control y seguimiento, Administracion), el menu se desplaza solo en su parte
+// central (con una barra de desplazamiento fina), con el menu oculto cada icono muestra su
+// nombre al pasar el mouse, y abajo queda la tarjeta del usuario con sus acciones.
+
+function IconoTema({ oscuro }) {
+  return oscuro ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
   );
 }
 
@@ -51,25 +35,12 @@ function Chevron({ abierto }) {
       stroke="currentColor"
       strokeWidth="2.5"
       strokeLinecap="round"
-      className={`ml-auto shrink-0 transition-transform duration-200 ${abierto ? 'rotate-90' : ''}`}
+      className={`ml-auto shrink-0 opacity-60 transition-transform duration-200 ${abierto ? 'rotate-90' : ''}`}
       aria-hidden="true"
     >
       <path d="m9 6 6 6-6 6" />
     </svg>
   );
-}
-
-const enModulo = (pathname, base) => pathname === base || pathname.startsWith(`${base}/`);
-
-// Boton para ocultar / mostrar el menu lateral (en computadora queda solo la columna de
-// iconos). La preferencia se recuerda en el navegador.
-const CLAVE_MENU = 'kairos_menu_oculto';
-function leerPreferencia() {
-  try {
-    return localStorage.getItem(CLAVE_MENU) === '1';
-  } catch {
-    return false;
-  }
 }
 
 function IconoPanel({ oculto }) {
@@ -82,6 +53,30 @@ function IconoPanel({ oculto }) {
   );
 }
 
+const enModulo = (pathname, base) => pathname === base || pathname.startsWith(`${base}/`);
+
+const iniciales = (nombre = '') =>
+  nombre
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase() || 'K';
+
+const capitalizar = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
+
+// Boton para ocultar / mostrar el menu lateral (en computadora queda solo la columna de
+// iconos). La preferencia se recuerda en el navegador.
+const CLAVE_MENU = 'kairos_menu_oculto';
+function leerPreferencia() {
+  try {
+    return localStorage.getItem(CLAVE_MENU) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function Layout() {
   const { usuario, logout, tiene, esAdministrador, esPrincipal, rol } = useAuth();
   const navigate = useNavigate();
@@ -90,6 +85,9 @@ export default function Layout() {
   const principal = useRef(null);
   useTablasMoviles(principal);
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [tema, setTema] = useState(temaGuardado);
+  // Nombre que se muestra al pasar el mouse por un icono con el menu oculto.
+  const [ayuda, setAyuda] = useState(null);
 
   const modulos = modulosPermitidos(tiene, esAdministrador, rol, esPrincipal);
   const moduloActual = modulos.find((m) => m.base && enModulo(pathname, m.base));
@@ -100,6 +98,7 @@ export default function Layout() {
   const compacto = oculto && !menuAbierto;
 
   function alternarMenu() {
+    setAyuda(null);
     setOculto((v) => {
       try {
         localStorage.setItem(CLAVE_MENU, v ? '0' : '1');
@@ -110,10 +109,17 @@ export default function Layout() {
     });
   }
 
+  function cambiarTema() {
+    const nuevo = tema === 'oscuro' ? 'claro' : 'oscuro';
+    guardarTema(nuevo);
+    setTema(nuevo);
+  }
+
   // En pantallas chicas el menu es un panel deslizable: se cierra al navegar o con Escape.
   // Al navegar, queda desplegado solo el modulo de la pantalla actual.
   useEffect(() => {
     setMenuAbierto(false);
+    setAyuda(null);
     setAbierto(moduloActual?.base ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
@@ -125,10 +131,8 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', alTeclear);
   }, [menuAbierto]);
 
-  // Clic en un modulo: solo despliega o pliega sus opciones (no cambia de pantalla), para
-  // que la persona elija a cual entrar. El menu lateral se cierra (en celular) al elegir una
-  // opcion. Con el menu oculto (solo iconos), el clic en un modulo vuelve a mostrar el menu
-  // con ese modulo desplegado.
+  // Clic en un modulo: solo despliega o pliega sus opciones (no cambia de pantalla). Con el
+  // menu oculto (solo iconos), el clic vuelve a mostrar el menu con ese modulo desplegado.
   function clicModulo(modulo) {
     if (compacto) {
       alternarMenu();
@@ -137,6 +141,25 @@ export default function Layout() {
     }
     setAbierto((a) => (a === modulo.base ? null : modulo.base));
   }
+
+  // Con el menu oculto, cada icono muestra su nombre a la derecha al pasar el mouse o al
+  // recibir el foco con el teclado.
+  const conAyuda = (texto) =>
+    compacto
+      ? {
+          onMouseEnter: (e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setAyuda({ texto, top: r.top + r.height / 2, left: r.right + 12 });
+          },
+          onMouseLeave: () => setAyuda(null),
+          onFocus: (e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setAyuda({ texto, top: r.top + r.height / 2, left: r.right + 12 });
+          },
+          onBlur: () => setAyuda(null),
+          'aria-label': texto,
+        }
+      : {};
 
   const pantallaActual =
     moduloActual?.items.find((i) => rutaDeItem(pathname, i))?.label ??
@@ -148,10 +171,23 @@ export default function Layout() {
     navigate('/login');
   }
 
-  const claseItem = (activo) =>
-    `flex items-center gap-3 w-full rounded-lg text-sm font-medium transition ${compacto ? 'justify-center px-0 py-2.5' : 'px-3 py-2'} ${
-      activo ? 'bg-kairos-gradient text-white shadow-glow' : 'text-gray-600 hover:bg-kairos-50 hover:text-kairos-700'
+  // Fila del menu (enlace directo o modulo). "fuerte": pantalla actual (degradado Kairos);
+  // "suave": modulo que contiene la pantalla actual.
+  const claseFila = (estado) =>
+    `group flex w-full items-center gap-3 rounded-xl text-sm font-medium transition-colors ${compacto ? 'h-11 justify-center' : 'h-10 px-2'} ${
+      estado === 'fuerte'
+        ? 'bg-kairos-gradient text-white shadow-glow'
+        : estado === 'suave'
+          ? 'bg-kairos-50 text-kairos-800'
+          : 'text-gray-600 hover:bg-gray-50 hover:text-kairos-700'
     }`;
+
+  const claseIcono = (estado) =>
+    `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+      estado === 'fuerte' ? 'text-white' : estado === 'suave' ? 'text-kairos-700' : 'text-gray-500 group-hover:text-kairos-700'
+    }`;
+
+  let seccionAnterior = null;
 
   return (
     <div className="min-h-screen lg:flex">
@@ -168,7 +204,7 @@ export default function Layout() {
             <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <KairosLogo size={32} />
+        <img src={icono} alt="" className="h-8 w-auto" />
         <div className="min-w-0">
           <p className="font-semibold text-gray-800 leading-tight">Kairos</p>
           <p className="text-xs text-gray-400 leading-tight truncate">{pantallaActual}</p>
@@ -180,143 +216,206 @@ export default function Layout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 ${compacto ? 'w-64 lg:w-20' : 'w-64'} max-w-[85vw] transition-[width,transform] bg-white border-r border-kairos-100 shadow-xl lg:shadow-lg flex flex-col overflow-y-auto overflow-x-hidden transform duration-200 lg:static lg:z-auto lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 ${
-          menuAbierto ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r border-gray-100 bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
+          compacto ? 'w-[17rem] lg:w-[5rem]' : 'w-[17rem]'
+        } ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className={`flex border-b border-gray-100 ${compacto ? 'flex-col items-center gap-3 px-2 py-4' : 'items-center gap-3 px-5 py-5'}`}>
-          <KairosLogo size={40} />
+        {/* Marca */}
+        <div className={`flex shrink-0 items-center border-b border-gray-100 ${compacto ? 'flex-col gap-3 px-2 py-4' : 'gap-3 px-4 h-[4.5rem]'}`}>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kairos-50 p-1">
+            <img src={icono} alt="Kairos Digital Systems" className="h-full w-full object-contain" draggable="false" />
+          </div>
           {!compacto && (
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-gray-800 leading-tight">Kairos</p>
-              <p className="text-xs text-gray-400 leading-tight">Digital Systems</p>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-[15px] font-bold tracking-tight text-gray-800">Kairos</p>
+              <p className="truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-kairos-600">Digital Systems</p>
             </div>
           )}
           <button
             type="button"
             onClick={alternarMenu}
-            title={oculto ? 'Mostrar menú' : 'Ocultar menú'}
+            {...conAyuda('Mostrar menú')}
+            title={compacto ? undefined : 'Ocultar menú'}
             aria-label={oculto ? 'Mostrar menú' : 'Ocultar menú'}
-            className="hidden lg:inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-kairos-50 hover:text-kairos-700"
+            className="hidden lg:inline-flex shrink-0 items-center justify-center rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-50 hover:text-kairos-700"
           >
             <IconoPanel oculto={oculto} />
           </button>
+          <button
+            type="button"
+            onClick={() => setMenuAbierto(false)}
+            aria-label="Cerrar menú"
+            className="lg:hidden shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-gray-50 hover:text-kairos-700"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
-        <nav className={`flex-1 py-4 space-y-1 ${compacto ? 'px-2' : 'px-3'}`} aria-label="Menú principal">
+        {/* Opciones (solo esta parte se desplaza) */}
+        <nav className={`menu-scroll flex-1 overflow-y-auto overflow-x-hidden pb-4 ${compacto ? 'px-3 pt-3' : 'px-3 pt-2'}`} aria-label="Menú principal">
           {modulos.map((m) => {
-            if (!m.items) {
-              const activo = m.exacto ? pathname === m.to : enModulo(pathname, m.to);
-              return (
-                <NavLink key={m.to} to={m.to} className={claseItem(activo)} title={compacto ? m.label : undefined}>
-                  <m.icon size={18} />
-                  {!compacto && m.label}
-                </NavLink>
-              );
-            }
+            const nuevaSeccion = m.seccion && m.seccion !== seccionAnterior;
+            seccionAnterior = m.seccion ?? seccionAnterior;
+            const encabezado = nuevaSeccion ? (
+              compacto ? (
+                <div className="mx-2 my-3 border-t border-gray-100" aria-hidden="true" />
+              ) : (
+                <p className="px-2 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400">{m.seccion}</p>
+              )
+            ) : null;
 
-            // Modulo con una sola pantalla (Control de ingreso): enlace directo, sin submenu.
-            if (m.directo && m.items.length === 1) {
-              const item = m.items[0];
+            // Enlace directo (Inicio, Roles y permisos, historiales) o modulo de una sola
+            // pantalla (Control de ingreso).
+            const directo = !m.items || (m.directo && m.items.length === 1);
+            if (directo) {
+              const destino = m.items ? m.items[0].to : m.to;
+              const activo = m.items ? enModulo(pathname, m.base) : m.exacto ? pathname === m.to : enModulo(pathname, m.to);
+              const estado = activo ? 'fuerte' : null;
               return (
-                <NavLink
-                  key={m.base}
-                  to={item.to}
-                  className={claseItem(enModulo(pathname, m.base))}
-                  title={compacto ? m.label : undefined}
-                >
-                  <m.icon size={18} />
-                  {!compacto && m.label}
-                </NavLink>
+                <Fragment key={m.base ?? m.to}>
+                  {encabezado}
+                  <NavLink to={destino} className={`${claseFila(estado)} ${!m.seccion ? 'mt-1' : 'mt-0.5'}`} {...conAyuda(m.label)}>
+                    <span className={claseIcono(estado)}>
+                      <m.icon size={18} />
+                    </span>
+                    {!compacto && <span className="truncate">{m.label}</span>}
+                  </NavLink>
+                </Fragment>
               );
             }
 
             const activo = moduloActual?.base === m.base;
             const desplegado = abierto === m.base && !compacto;
+            const estado = activo ? 'suave' : null;
             return (
-              <div key={m.base}>
-                <button
-                  type="button"
-                  onClick={() => clicModulo(m)}
-                  aria-expanded={desplegado}
-                  title={compacto ? m.label : undefined}
-                  className={`flex items-center gap-3 w-full rounded-lg text-sm font-medium transition ${compacto ? 'justify-center px-0 py-2.5' : 'px-3 py-2'} ${
-                    activo ? 'bg-kairos-50 text-kairos-800' : 'text-gray-600 hover:bg-kairos-50 hover:text-kairos-700'
-                  }`}
-                >
-                  <m.icon size={18} />
-                  {!compacto && m.label}
-                  {!compacto && <Chevron abierto={desplegado} />}
-                </button>
+              <Fragment key={m.base}>
+                {encabezado}
+                <div className="mt-0.5">
+                  <button type="button" onClick={() => clicModulo(m)} aria-expanded={desplegado} className={claseFila(estado)} {...conAyuda(m.label)}>
+                    <span className={claseIcono(estado)}>
+                      <m.icon size={18} />
+                    </span>
+                    {!compacto && <span className="truncate">{m.label}</span>}
+                    {!compacto && <Chevron abierto={desplegado} />}
+                  </button>
 
-                {/* Submenu con animacion de altura */}
-                <div
-                  className={`grid transition-[grid-template-rows] duration-200 ease-out ${
-                    desplegado ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    <ul className="ml-[1.35rem] mt-1 mb-1 border-l border-kairos-100 pl-3 space-y-0.5">
-                      {m.items.map((item) => {
-                        const itemActivo = rutaDeItem(pathname, item);
-                        return (
-                          <li key={item.to}>
-                            <NavLink
-                              to={item.to}
-                              tabIndex={desplegado ? 0 : -1}
-                              className={`relative block rounded-md px-3 py-1.5 text-sm transition ${
-                                itemActivo
-                                  ? 'bg-kairos-gradient text-white font-medium shadow-glow'
-                                  : 'text-gray-500 hover:bg-kairos-50 hover:text-kairos-700'
-                              }`}
-                            >
-                              {item.label}
-                            </NavLink>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                  {/* Submenu con animacion de altura */}
+                  <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${desplegado ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+                    <div className="overflow-hidden">
+                      <ul className="my-1 ml-[1.45rem] space-y-0.5 border-l border-gray-200 pl-3">
+                        {m.items.map((item) => {
+                          const itemActivo = rutaDeItem(pathname, item);
+                          return (
+                            <li key={item.to} className="relative">
+                              {itemActivo && <span className="absolute -left-[13px] top-1.5 bottom-1.5 w-[3px] rounded-full bg-kairos-500" aria-hidden="true" />}
+                              <NavLink
+                                to={item.to}
+                                tabIndex={desplegado ? 0 : -1}
+                                className={`block truncate rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
+                                  itemActivo ? 'bg-kairos-50 font-semibold text-kairos-800' : 'text-gray-500 hover:bg-gray-50 hover:text-kairos-700'
+                                }`}
+                              >
+                                {item.label}
+                              </NavLink>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Fragment>
             );
           })}
         </nav>
 
-        <div className={`border-t border-gray-100 ${compacto ? 'px-2 py-4' : 'px-4 py-4'}`}>
-          {!compacto && (
+        {/* Usuario y acciones */}
+        <div className={`shrink-0 border-t border-gray-100 ${compacto ? 'px-3 py-3' : 'p-3'}`}>
+          {compacto ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <span
+                tabIndex={0}
+                {...conAyuda(`${usuario?.nombre_completo ?? ''} · ${capitalizar(usuario?.rol?.nombre)}`)}
+                className="mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-kairos-gradient text-xs font-semibold text-white"
+              >
+                {iniciales(usuario?.nombre_completo)}
+              </span>
+              <button type="button" onClick={cambiarTema} aria-pressed={tema === 'oscuro'} {...conAyuda(tema === 'oscuro' ? 'Modo claro' : 'Modo oscuro')} className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-500 hover:bg-gray-50 hover:text-kairos-700">
+                <IconoTema oscuro={tema === 'oscuro'} />
+              </button>
+              <NavLink
+                to="/cambiar-contrasena"
+                {...conAyuda('Cambiar contraseña')}
+                className={({ isActive }) =>
+                  `flex h-10 w-10 items-center justify-center rounded-xl ${isActive ? 'bg-kairos-gradient text-white shadow-glow' : 'text-gray-500 hover:bg-gray-50 hover:text-kairos-700'}`
+                }
+              >
+                <LockIcon size={18} />
+              </NavLink>
+              <button type="button" onClick={handleLogout} {...conAyuda('Cerrar sesión')} className="flex h-10 w-10 items-center justify-center rounded-xl text-gray-500 hover:bg-red-50 hover:text-red-600">
+                <LogoutIcon size={18} />
+              </button>
+            </div>
+          ) : (
             <>
-              <p className="text-sm text-gray-700 truncate">{usuario?.nombre_completo}</p>
-              <p className="text-xs text-gray-400 truncate">{usuario?.rol?.nombre}</p>
+              <div className="flex items-center gap-3 rounded-xl bg-gray-50 p-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-kairos-gradient text-xs font-semibold text-white">
+                  {iniciales(usuario?.nombre_completo)}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-gray-800">{usuario?.nombre_completo}</p>
+                  <p className="truncate text-xs text-gray-500">{capitalizar(usuario?.rol?.nombre)}</p>
+                </div>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-1">
+                {/* Presentacion final: modo oscuro */}
+                <button
+                  type="button"
+                  onClick={cambiarTema}
+                  aria-pressed={tema === 'oscuro'}
+                  className="flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-kairos-700"
+                >
+                  <IconoTema oscuro={tema === 'oscuro'} />
+                  {tema === 'oscuro' ? 'Modo claro' : 'Modo oscuro'}
+                </button>
+                {/* HU-38: cada usuario cambia su propia contraseña */}
+                <NavLink
+                  to="/cambiar-contrasena"
+                  className={({ isActive }) =>
+                    `flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition-colors ${
+                      isActive ? 'bg-kairos-50 text-kairos-800' : 'text-gray-500 hover:bg-gray-50 hover:text-kairos-700'
+                    }`
+                  }
+                >
+                  <LockIcon size={18} />
+                  Contraseña
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                >
+                  <LogoutIcon size={18} />
+                  Cerrar sesión
+                </button>
+              </div>
             </>
           )}
-          {/* Presentacion final: modo oscuro */}
-          <BotonTema compacto={compacto} className={`${compacto ? '' : 'mt-3'} w-full`} />
-          {/* HU-38: boton para que cada usuario cambie su propia contraseña */}
-          <NavLink
-            to="/cambiar-contrasena"
-            title={compacto ? 'Cambiar contraseña' : undefined}
-            aria-label="Cambiar contraseña"
-            className={({ isActive }) =>
-              `mt-2 w-full flex items-center justify-center gap-2 text-sm rounded-lg py-1.5 ${
-                isActive ? 'bg-kairos-gradient text-white shadow-glow' : 'border border-kairos-200 text-kairos-700 hover:bg-kairos-50'
-              }`
-            }
-          >
-            <LockIcon />
-            {!compacto && 'Cambiar contraseña'}
-          </NavLink>
-          <button
-            onClick={handleLogout}
-            title={compacto ? 'Cerrar sesión' : undefined}
-            aria-label="Cerrar sesión"
-            className={`mt-2 w-full flex items-center justify-center gap-2 text-sm border border-gray-300 text-gray-700 rounded-lg py-1.5 hover:bg-gray-50`}
-          >
-            <LogoutIcon />
-            {!compacto && 'Cerrar sesión'}
-          </button>
         </div>
       </aside>
+
+      {/* Nombre del icono con el menu oculto */}
+      {compacto && ayuda && (
+        <div
+          role="tooltip"
+          className="menu-ayuda pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium shadow-lg"
+          style={{ top: ayuda.top, left: ayuda.left }}
+        >
+          {ayuda.texto}
+        </div>
+      )}
 
       <main ref={principal} className="tablas-moviles flex-1 min-w-0 bg-transparent p-4 sm:p-6 lg:p-8">
         <Outlet />

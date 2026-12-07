@@ -21,17 +21,6 @@ class Riesgo
 
     public const SITUACION_REGISTRADA = 'Situación excepcional';
 
-    // Importacion repetida: se intento importar otra vez una lista de Excel con estudiantes que
-    // YA estaban inscritos en el examen. Queda UN solo registro por importacion (no uno por
-    // estudiante), con el nombre del archivo en lugar del codigo.
-    public const INSCRIPCION_REPETIDA = 'Importación repetida';
-
-    public const NOMBRE_IMPORTACION = 'Importación de lista de Excel';
-
-    public static function esImportacionRepetida(?string $motivo): bool
-    {
-        return $motivo === self::INSCRIPCION_REPETIDA;
-    }
 
     // Motivos de riesgo ALTO: la persona no esta registrada, el QR no es valido, el estudiante
     // fue expulsado del examen o su identidad aparece duplicada. El resto es riesgo MEDIO.
@@ -65,7 +54,6 @@ class Riesgo
             'No habilitado' => 'NO_HABILITADO',
             self::SITUACION_EXCEPCIONAL, self::SITUACION_REGISTRADA => 'OTRA',
             self::EXPULSION_REGISTRADA => 'EXPULSION',
-            self::INSCRIPCION_REPETIDA => 'INSCRIPCION_REPETIDA',
             default => $registrado ? 'INTENTO_INDEBIDO' : 'SUPLANTACION',
         };
     }

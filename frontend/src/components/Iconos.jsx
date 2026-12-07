@@ -282,3 +282,13 @@ export function BaseDatosIcon({ size = 18 }) {
     </svg>
   );
 }
+
+// Presentacion final: icono de llave (Historial de permisos), para distinguirlo del historial de operaciones.
+export function LlaveIcon({ size = 18 }) {
+  return (
+    <svg {...base(size)}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2" />
+    </svg>
+  );
+}
