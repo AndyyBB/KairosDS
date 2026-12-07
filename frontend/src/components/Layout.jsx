@@ -43,12 +43,11 @@ function Chevron({ abierto }) {
   );
 }
 
-function IconoPanel({ oculto }) {
+// Presentacion final: boton de mostrar / ocultar el menu con el icono tipico de tres lineas.
+function IconoMenu() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
-      {oculto ? <path d="m13 10 2 2-2 2" /> : <path d="m16 10-2 2 2 2" />}
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h16" />
     </svg>
   );
 }
@@ -161,9 +160,6 @@ export default function Layout() {
         }
       : {};
 
-  // Presentacion final: en Inicio el fondo es blanco y el menu lateral se funde con la pagina.
-  const esInicio = pathname === '/';
-
   const pantallaActual =
     moduloActual?.items.find((i) => rutaDeItem(pathname, i))?.label ??
     modulos.find((m) => m.to && (m.exacto ? pathname === m.to : enModulo(pathname, m.to)))?.label ??
@@ -219,7 +215,7 @@ export default function Layout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r ${esInicio ? 'border-transparent' : 'border-gray-100'} bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r border-gray-100 bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
           compacto ? 'w-[17rem] lg:w-[5rem]' : 'w-[17rem]'
         } ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}`}
       >
@@ -242,7 +238,7 @@ export default function Layout() {
             aria-label={oculto ? 'Mostrar menú' : 'Ocultar menú'}
             className="hidden lg:inline-flex shrink-0 items-center justify-center rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-50 hover:text-kairos-700"
           >
-            <IconoPanel oculto={oculto} />
+            <IconoMenu />
           </button>
           <button
             type="button"
@@ -420,7 +416,7 @@ export default function Layout() {
         </div>
       )}
 
-      <main ref={principal} className={`tablas-moviles flex-1 min-w-0 p-4 sm:p-6 lg:p-8 ${esInicio ? 'bg-white min-h-screen lg:px-12' : 'bg-transparent'}`}>
+      <main ref={principal} className="tablas-moviles flex-1 min-w-0 bg-transparent p-4 sm:p-6 lg:p-8">
         <Outlet />
       </main>
     </div>
