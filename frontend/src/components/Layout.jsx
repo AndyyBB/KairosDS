@@ -160,6 +160,9 @@ export default function Layout() {
         }
       : {};
 
+  // Presentacion final: en Inicio el fondo es blanco y el menu lateral se funde con la pagina.
+  const esInicio = pathname === '/';
+
   const pantallaActual =
     moduloActual?.items.find((i) => rutaDeItem(pathname, i))?.label ??
     modulos.find((m) => m.to && (m.exacto ? pathname === m.to : enModulo(pathname, m.to)))?.label ??
@@ -215,7 +218,7 @@ export default function Layout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r border-gray-100 bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r ${esInicio ? 'border-transparent' : 'border-gray-100'} bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
           compacto ? 'w-[17rem] lg:w-[5rem]' : 'w-[17rem]'
         } ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}`}
       >
@@ -416,7 +419,7 @@ export default function Layout() {
         </div>
       )}
 
-      <main ref={principal} className="tablas-moviles flex-1 min-w-0 bg-transparent p-4 sm:p-6 lg:p-8">
+      <main ref={principal} className={`tablas-moviles flex-1 min-w-0 p-4 sm:p-6 lg:p-8 ${esInicio ? 'bg-white min-h-screen lg:px-12' : 'bg-transparent'}`}>
         <Outlet />
       </main>
     </div>

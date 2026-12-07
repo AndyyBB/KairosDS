@@ -48,24 +48,17 @@ export default function App() {
       {/* HU-39: recuperacion de contraseña por correo (sin iniciar sesion) */}
       <Route path="/recuperar-contrasena" element={<RecuperarContrasena />} />
 
-      {/* Presentacion final: Inicio es una pagina de bienvenida a pantalla completa (sin el menu
-          lateral). Es lo primero que se abre al iniciar sesion; desde ahi se ingresa al sistema. */}
       <Route
         path="/"
-        element={
-          <ProtectedRoute>
-            <Home />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
         element={
           <ProtectedRoute>
             <Layout />
           </ProtectedRoute>
         }
       >
+        {/* Presentacion final: Inicio es la pagina de bienvenida de Kairos, junto al menu lateral.
+            Es lo primero que se abre al iniciar sesion. */}
+        <Route index element={<Home />} />
 
         {/* Estudiantes: Lista (clic en el nombre -> Datos, solo lectura), Registrar, Editar y Eliminar */}
         <Route path="estudiantes" element={<EntrarModulo base="/estudiantes" />} />
