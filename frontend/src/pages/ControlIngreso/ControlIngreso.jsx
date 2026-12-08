@@ -3,32 +3,43 @@ import api from '../../api/client';
 import { useAuth } from '../../api/AuthContext';
 import { primerError } from '../../api/errores';
 import Paginacion from '../../components/Paginacion';
-import { IconoTitulo, ClipboardCheckIcon, AlertaIcon } from '../../components/Iconos';
+import { IconoTitulo, ClipboardCheckIcon, AlertaIcon, CheckIcon, XIcon, HashIcon, IdCardIcon } from '../../components/Iconos';
 import LectorQR from './LectorQR';
 
 const METODOS = [
-  { id: 'codigo', etiqueta: 'Código universitario' },
-  { id: 'documento', etiqueta: 'Documento de identidad' },
-  { id: 'qr', etiqueta: 'Código QR' },
+  { id: 'codigo', etiqueta: 'Código universitario', corta: 'Código' },
+  { id: 'documento', etiqueta: 'Documento de identidad', corta: 'CI' },
+  { id: 'qr', etiqueta: 'Código QR', corta: 'QR' },
 ];
 
 const POR_PAGINA = 10;
 const ACTUALIZAR_CADA_MS = 5000;
 
-const ESTILOS_BANNER = {
-  exito: { clases: 'bg-green-50 border-green-300 text-green-800', icono: '✓' },
-  aviso: { clases: 'bg-amber-50 border-amber-300 text-amber-800', icono: '⚠' },
-  error: { clases: 'bg-red-50 border-red-300 text-red-700', icono: '✕' },
+// Colores del resultado de la verificacion.
+const TONOS = {
+  exito: { fondo: 'bg-green-50', borde: 'border-green-300', texto: 'text-green-800', icono: 'bg-green-500' },
+  aviso: { fondo: 'bg-amber-50', borde: 'border-amber-300', texto: 'text-amber-900', icono: 'bg-amber-600' },
+  error: { fondo: 'bg-red-50', borde: 'border-red-300', texto: 'text-red-800', icono: 'bg-red-600' },
 };
 
-function Banner({ tipo, texto }) {
-  const e = ESTILOS_BANNER[tipo];
+function IconoMetodo({ id, size = 16 }) {
+  if (id === 'codigo') return <HashIcon size={size} />;
+  if (id === 'documento') return <IdCardIcon size={size} />;
   return (
-    <div className={`mb-4 rounded-lg border px-4 py-3 text-sm shadow-sm font-semibold ${e.clases}`}>
-      <span className="mr-2">{e.icono}</span>
-      {texto}
-    </div>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3M21 14v.01M17 21h4v-4M14 21v-.01" />
+    </svg>
   );
+}
+
+// "Andrea Belen Paz Vera" -> "AP"
+function iniciales(nombre) {
+  const partes = String(nombre ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return '?';
+  return ((partes[0][0] ?? '') + (partes.length > 2 ? partes[partes.length - 2][0] : partes[1]?.[0] ?? '')).toUpperCase();
 }
 
 function Dato({ etiqueta, valor }) {
@@ -65,7 +76,10 @@ export default function ControlIngreso() {
   const [verificando, setVerificando] = useState(false);
   const [registrando, setRegistrando] = useState(false);
   const [resultado, setResultado] = useState(null);
-  const [banners, setBanners] = useState([]);
+  // Un solo mensaje a la vez dentro del resultado (no se acumulan avisos).
+  const [nota, setNota] = useState(null);
+  // Codigo o documento que no pertenece a ningun estudiante (queda en la central de riesgos).
+  const [noEncontrado, setNoEncontrado] = useState(null);
   const [errorExamenes, setErrorExamenes] = useState('');
   const [resumen, setResumen] = useState(null);
   // Sprint 4 (observacion 9): central de riesgos del examen (intentos de ingreso indebido).
@@ -81,6 +95,9 @@ export default function ControlIngreso() {
   const [observacion, setObservacion] = useState('');
   const [errorObservacion, setErrorObservacion] = useState('');
   const examenActual = useRef('');
+  const campoRef = useRef(null);
+  // Despues de verificar, el campo queda vacio y con el cursor listo para el siguiente.
+  const enfocarCampo = () => setTimeout(() => campoRef.current?.focus(), 0);
 
   // HU-10 (1): examenes programados para la fecha actual. La lista se vuelve a
   // consultar sola (cada 10 s, al volver a la pestaña y al abrir el selector)
@@ -144,7 +161,8 @@ export default function ControlIngreso() {
     setObservacion('');
     setErrorObservacion('');
     setResultado(null);
-    setBanners([]);
+    setNota(null);
+    setNoEncontrado(null);
     setErrores({});
     setErrorQr('');
   }
@@ -168,6 +186,7 @@ export default function ControlIngreso() {
     setValor('');
     setEscaneando(false);
     limpiarResultados();
+    enfocarCampo();
   }
 
   async function verificar(metodoUsado, valorUsado) {
@@ -180,11 +199,14 @@ export default function ControlIngreso() {
     setErrorQr('');
     if (Object.keys(nuevos).length) {
       setResultado(null);
-      setBanners([]);
+      setNota(null);
+      setNoEncontrado(null);
       return;
     }
 
     setVerificando(true);
+    setNota(null);
+    setNoEncontrado(null);
     try {
       const res = await api.post('/control-ingreso/verificar', {
         examen_id: Number(examenId),
@@ -194,25 +216,10 @@ export default function ControlIngreso() {
       const d = res.data;
       setResultado({ ...d, metodoUsado, registrado: false });
       setEscaneando(false);
-      if (metodoUsado === 'qr') setValor(d.estudiante.codigo_universitario);
-
-      const lista = [{ tipo: 'exito', texto: d.message }];
-      // Presentacion final: el estudiante fue expulsado de este examen.
-      if (d.expulsion) lista.push({ tipo: 'error', texto: d.expulsion.mensaje });
-      // Presentacion final: quedo como duplicado al importar la lista de este examen.
-      else if (d.duplicado) lista.push({ tipo: 'error', texto: d.duplicado.mensaje });
-      // Presentacion final: tiene una situacion excepcional registrada en este examen.
-      else if (d.situacion) lista.push({ tipo: 'aviso', texto: d.situacion.mensaje });
-      // HU-13 (2): el estudiante ya registro su ingreso a este examen.
-      else if (d.ingreso_previo) lista.push({ tipo: 'aviso', texto: d.ingreso_previo.mensaje });
-      // HU-26 (7): intento de ingreso no correspondiente registrado.
-      if (d.mensaje_intento) lista.push({ tipo: 'aviso', texto: d.mensaje_intento });
-      // Sprint 4 (observacion 8): ya esta rindiendo otro examen.
-      if (d.otro_examen) lista.push({ tipo: 'aviso', texto: d.otro_examen.mensaje });
+      setValor('');
       setConSalida(false);
       setObservacion('');
       setErrorObservacion('');
-      setBanners(lista);
       // Presentacion final: todo intento que queda en la central de riesgos (ingreso repetido,
       // expulsado, no inscrito, no habilitado, en otro examen) abre la ventana de la incidencia.
       setVentana(d.riesgo ? { riesgo: d.riesgo, contexto: d } : null);
@@ -220,18 +227,15 @@ export default function ControlIngreso() {
       if (d.intento_registrado) cargarListas(examenId);
     } catch (err) {
       setResultado(null);
-      setBanners([]);
       setVentana(null);
       // Sprint 4 (observacion 9): estudiante no encontrado o QR no valido: el intento queda en la
       // central de riesgos y se puede registrar la incidencia en ese momento.
       const riesgo = err?.response?.data?.riesgo;
       if (riesgo) {
-        setBanners([
-          { tipo: 'error', texto: err.response.data.message },
-          { tipo: 'aviso', texto: err.response.data.mensaje_riesgo },
-        ]);
+        setNoEncontrado({ mensaje: err.response.data.message, valor: valorUsado.trim(), riesgo });
         setVentana({ riesgo, contexto: { noEncontrado: err.response.data.message } });
         if (metodoUsado === 'qr') setEscaneando(false);
+        setValor('');
         setErrores({});
         cargarListas(examenId);
         return;
@@ -244,6 +248,7 @@ export default function ControlIngreso() {
       }
     } finally {
       setVerificando(false);
+      if (metodoUsado !== 'qr') enfocarCampo();
     }
   }
 
@@ -258,7 +263,8 @@ export default function ControlIngreso() {
       setErrores({});
       setErrorQr('');
       setResultado(null);
-      setBanners([]);
+      setNota(null);
+      setNoEncontrado(null);
       setEscaneando(true);
       return;
     }
@@ -300,7 +306,8 @@ export default function ControlIngreso() {
           registrado_por: res.data.ingreso.registrado_por,
         },
       }));
-      setBanners([{ tipo: 'exito', texto: res.data.message }]);
+      setNota({ tipo: 'exito', texto: res.data.message });
+      enfocarCampo();
       setResumen(res.data.resumen);
       cargarListas(examenId);
     } catch (err) {
@@ -308,18 +315,18 @@ export default function ControlIngreso() {
       if (estado === 409 && err.response.data.otro_examen) {
         // Sprint 4: el estudiante esta rindiendo otro examen.
         setResultado((r) => ({ ...r, otro_examen: err.response.data.otro_examen }));
-        setBanners([{ tipo: 'aviso', texto: err.response.data.message }]);
+        setNota(null);
       } else if (estado === 409) {
         // HU-13: ya tenia un ingreso registrado (por ejemplo, registrado por otro usuario a la vez).
         const previo = err.response.data.ingreso_previo;
         setResultado((r) => ({ ...r, ingreso_previo: previo }));
-        setBanners([{ tipo: 'aviso', texto: err.response.data.message }]);
+        setNota(null);
         cargarListas(examenId);
       } else if (!err.response || estado >= 500) {
         // HU-12 (10): error de conexion.
-        setBanners([{ tipo: 'error', texto: 'No se pudo registrar el ingreso. Intente nuevamente.' }]);
+        setNota({ tipo: 'error', texto: 'No se pudo registrar el ingreso. Intente nuevamente.' });
       } else {
-        setBanners([{ tipo: 'error', texto: primerError(err, 'No se pudo registrar el ingreso. Intente nuevamente.') }]);
+        setNota({ tipo: 'error', texto: primerError(err, 'No se pudo registrar el ingreso. Intente nuevamente.') });
       }
     } finally {
       setRegistrando(false);
@@ -358,91 +365,161 @@ export default function ControlIngreso() {
   const duplicado = Boolean(resultado?.duplicado);
   const botonActivo = habilitado && !yaIngreso && !bloqueadoPorSituacion && !registrando && (!enOtroExamen || conSalida);
 
+  // Un solo estado visible por verificacion: titulo, detalle y color.
+  const estado = noEncontrado
+    ? { tono: 'error', titulo: 'Persona no registrada', detalle: `${noEncontrado.mensaje} El código o documento ${noEncontrado.valor ? `"${noEncontrado.valor}" ` : ''}no pertenece a ningún estudiante.` }
+    : !resultado
+      ? null
+      : resultado.registrado
+        ? { tono: 'exito', titulo: 'Ingreso registrado', detalle: nota?.texto ?? `Ingreso registrado a las ${resultado.ingreso_previo?.hora ?? ''}.` }
+        : noInscrito
+          ? { tono: 'error', titulo: 'No inscrito en el examen', detalle: 'No se puede registrar su ingreso mientras no esté inscrito en el examen seleccionado.' }
+          : expulsado
+            ? { tono: 'error', titulo: 'Expulsado del examen', detalle: 'No puede volver a ingresar a este examen.' }
+            : duplicado
+              ? { tono: 'error', titulo: 'Duplicado en la importación', detalle: 'No se puede registrar su ingreso a este examen.' }
+              : conSituacion
+                ? { tono: 'aviso', titulo: 'Situación excepcional', detalle: resultado.situacion.bloquea_ingreso ? 'No se puede registrar su ingreso mientras tenga esta situación.' : 'Revisa la situación registrada antes de dejarlo ingresar.' }
+                : habilitado && yaIngreso
+                  ? {
+                      tono: 'aviso',
+                      titulo: 'Ingreso ya registrado',
+                      detalle: `Ingresó a las ${resultado.ingreso_previo.hora ?? '—'}${resultado.ingreso_previo.registrado_por ? ` · registrado por ${resultado.ingreso_previo.registrado_por}` : ''}${resultado.ingreso_previo.ambiente ? ` · ${resultado.ingreso_previo.ambiente}` : ''}.`,
+                    }
+                  : habilitado && enOtroExamen
+                    ? { tono: 'aviso', titulo: 'Está rindiendo otro examen', detalle: 'No puede ingresar a dos exámenes a la vez.' }
+                    : habilitado
+                      ? { tono: 'exito', titulo: 'Habilitado', detalle: 'Identidad verificada. Puede registrar su ingreso.' }
+                      : { tono: 'error', titulo: 'No habilitado', detalle: resultado.motivo ? `Motivo: ${resultado.motivo}` : 'El estudiante no está habilitado para este examen.' };
+  // Intento que quedo en la central de riesgos (se puede abrir para registrar la incidencia).
+  const riesgoActual = noEncontrado?.riesgo ?? resultado?.riesgo ?? null;
+  const examenElegido = examenes.find((ex) => String(ex.id) === examenId);
+  const avance = resumen?.habilitados ? Math.min(100, Math.round((resumen.ingresados / resumen.habilitados) * 100)) : 0;
+
   return (
-    <div>
+    <div className="max-w-6xl">
       <div className="flex items-center gap-3 mb-6">
         <IconoTitulo><ClipboardCheckIcon size={22} /></IconoTitulo>
-        <h1 className="text-2xl font-semibold text-gray-800">Control de ingreso</h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-800">Control de ingreso</h1>
+          <p className="text-sm text-gray-500">Verifica la identidad de cada estudiante y registra su ingreso.</p>
+        </div>
       </div>
 
-      {/* Examen */}
-      <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
-        <label htmlFor="examen" className="block text-sm text-gray-600 mb-1">Examen</label>
-        <select
-          id="examen"
-          className="input"
-          value={examenId}
-          onFocus={cargarExamenes}
-          onChange={(e) => cambiarExamen(e.target.value)}
-        >
-          <option value="">Seleccione un examen</option>
-          {examenes.map((ex) => (
-            <option key={ex.id} value={String(ex.id)}>
-              {`${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
-            </option>
-          ))}
-        </select>
-        {errores.examen && <p className="text-red-500 text-xs mt-1">{errores.examen}</p>}
-        {errorExamenes && <p className="text-red-500 text-xs mt-1">{errorExamenes}</p>}
-        {!cargandoExamenes && examenes.length === 0 && (
-          <p className="text-xs text-gray-400 mt-2">
-            No tienes exámenes asignados para hoy. Solo aparecen los exámenes en los que el docente te agregó en
-            &quot;Compartir con personal de control de ingreso&quot;.
-          </p>
+      <div className="bg-white rounded-2xl border border-kairos-100/70 shadow-md mb-5">
+        {/* Examen */}
+        <div className="p-5">
+          <label htmlFor="examen" className="block text-sm font-medium text-gray-700 mb-1.5">Examen</label>
+          <select
+            id="examen"
+            className="input"
+            value={examenId}
+            onFocus={cargarExamenes}
+            onChange={(e) => cambiarExamen(e.target.value)}
+          >
+            <option value="">Seleccione un examen</option>
+            {examenes.map((ex) => (
+              <option key={ex.id} value={String(ex.id)}>
+                {`${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
+              </option>
+            ))}
+          </select>
+          {errores.examen && <p className="text-red-500 text-xs mt-1">{errores.examen}</p>}
+          {errorExamenes && <p className="text-red-500 text-xs mt-1">{errorExamenes}</p>}
+          {!cargandoExamenes && examenes.length === 0 && (
+            <p className="text-xs text-gray-400 mt-2">
+              No tienes exámenes asignados para hoy. Solo aparecen los exámenes en los que el docente te agregó en
+              &quot;Compartir con personal de control de ingreso&quot;.
+            </p>
+          )}
+
+          {/* Avance del examen elegido */}
+          {examenElegido && resumen && (
+            <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.hora}</span>
+                <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.ambiente}</span>
+                {examenElegido.estado && (
+                  <span className="rounded-full bg-kairos-50 px-3 py-1 font-medium text-kairos-700 capitalize">{examenElegido.estado}</span>
+                )}
+              </div>
+              <div className="flex-1 flex items-center gap-3 sm:justify-end">
+                <div className="h-2 w-full sm:max-w-xs rounded-full bg-gray-100 overflow-hidden">
+                  <div className="h-full rounded-full bg-kairos-gradient transition-all" style={{ width: `${avance}%` }} />
+                </div>
+                <span className="text-sm font-semibold text-kairos-700 whitespace-nowrap">
+                  {resumen.ingresados} / {resumen.habilitados} ingresaron
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Metodo de verificacion */}
+        {puedeRegistrar && (
+          <form onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
+              {METODOS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={metodo === m.id}
+                  onClick={() => cambiarMetodo(m.id)}
+                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border px-2 sm:px-4 py-1.5 text-xs sm:text-sm transition-colors ${
+                    metodo === m.id
+                      ? 'border-kairos-200 bg-kairos-50 text-kairos-700 font-semibold'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <span className="hidden sm:inline-flex"><IconoMetodo id={m.id} /></span>
+                  <span className="sm:hidden">{m.corta}</span>
+                  <span className="hidden sm:inline">{m.etiqueta}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              {metodo !== 'qr' ? (
+                <div className="relative flex-1">
+                  <label htmlFor="busqueda" className="sr-only">{etiquetaCampo}</label>
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    <IconoMetodo id={metodo} size={18} />
+                  </span>
+                  <input
+                    id="busqueda"
+                    ref={campoRef}
+                    className={`input !pl-10 text-base tracking-wide ${errores.valor ? 'input-error' : ''}`}
+                    placeholder={metodo === 'codigo' ? 'Código universitario' : 'Documento de identidad'}
+                    value={valor}
+                    onChange={(e) => setValor(limpiarValor(metodo, e.target.value))}
+                    autoComplete="off"
+                    autoFocus
+                    maxLength={15}
+                  />
+                </div>
+              ) : (
+                <p className="flex-1 self-center text-sm text-gray-500">Presiona “Escanear QR” y muestra el código a la cámara.</p>
+              )}
+              <button
+                type="submit"
+                disabled={verificando}
+                className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-6 py-2.5 shadow-glow disabled:opacity-60"
+              >
+                {verificando ? 'Verificando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
+              </button>
+              <button
+                type="button"
+                onClick={nuevaVerificacion}
+                className="border border-gray-300 text-gray-700 text-sm font-medium rounded-lg px-5 py-2.5 hover:bg-gray-50"
+              >
+                Nueva verificación
+              </button>
+            </div>
+            {errores.valor && <p className="text-red-500 text-xs mt-1.5">{errores.valor}</p>}
+          </form>
         )}
       </div>
-
-      {/* Metodo de verificacion */}
-      {puedeRegistrar && (
-        <form onSubmit={enviar} noValidate className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
-          <p className="text-sm text-gray-600 mb-1">Método de verificación</p>
-          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden mb-4">
-            {METODOS.map((m, i) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => cambiarMetodo(m.id)}
-                className={`px-4 py-2 text-sm ${i > 0 ? 'border-l border-gray-300' : ''} ${
-                  metodo === m.id ? 'bg-kairos-50 text-kairos-700 font-semibold' : 'bg-white text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                {m.etiqueta}
-              </button>
-            ))}
-          </div>
-
-          {metodo !== 'qr' && (
-            <label htmlFor="busqueda" className="block text-sm text-gray-600 mb-1">{etiquetaCampo}</label>
-          )}
-          <div className="flex flex-col sm:flex-row gap-3">
-            {metodo !== 'qr' && (
-              <input
-                id="busqueda"
-                className="input flex-1"
-                value={valor}
-                onChange={(e) => setValor(limpiarValor(metodo, e.target.value))}
-                autoComplete="off"
-                maxLength={15}
-              />
-            )}
-            <button
-              type="submit"
-              disabled={verificando}
-              className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow disabled:opacity-60"
-            >
-              {metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
-            </button>
-            <button
-              type="button"
-              onClick={nuevaVerificacion}
-              className="border border-gray-300 text-gray-800 text-sm font-medium rounded-lg px-5 py-2 hover:bg-gray-50"
-            >
-              Nueva verificación
-            </button>
-          </div>
-          {errores.valor && <p className="text-red-500 text-xs mt-1">{errores.valor}</p>}
-        </form>
-      )}
 
       {puedeRegistrar && metodo === 'qr' && (escaneando || errorQr) && (
         escaneando ? (
@@ -454,11 +531,6 @@ export default function ControlIngreso() {
         )
       )}
 
-      {/* Mensajes */}
-      {banners.map((b, i) => (
-        <Banner key={i} tipo={b.tipo} texto={b.texto} />
-      ))}
-
       {/* Presentacion final: ventana de la central de riesgos con la incidencia detectada. */}
       {ventana && (
         <VentanaRiesgo
@@ -467,192 +539,155 @@ export default function ControlIngreso() {
           contexto={ventana.contexto}
           tipos={tiposRiesgo}
           puedeRegistrar={puedeRegistrar}
-          onRegistrada={(r, texto) => {
+          onRegistrada={(r) => {
             setVentana((v) => ({ ...v, riesgo: r }));
-            setBanners((b) => [...b, { tipo: 'exito', texto }]);
+            // El estado del resultado muestra "Incidencia registrada" (sin otro aviso apilado).
+            if (resultado?.riesgo?.id === r.id) setResultado((x) => ({ ...x, riesgo: r }));
+            if (noEncontrado?.riesgo?.id === r.id) setNoEncontrado((x) => ({ ...x, riesgo: r }));
             cargarListas(examenId);
           }}
           onCerrar={() => setVentana(null)}
         />
       )}
 
-      {/* HU-11: resultado de la validacion */}
-      {resultado && (
-        <div
-          className={`bg-white rounded-xl shadow-md p-5 mb-5 ${
-            noInscrito ? 'border-2 border-red-300' : 'border border-kairos-100/70'
-          }`}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
-            <h2 className="text-lg font-semibold text-gray-800">Resultado de la validación</h2>
-            {noInscrito ? (
-              <span className="rounded-full border border-red-300 bg-red-600 text-white font-bold text-sm tracking-wide px-4 py-1">
-                NO INSCRITO EN EL EXAMEN
-              </span>
-            ) : expulsado ? (
-              <span className="rounded-full border border-red-300 bg-red-600 text-white font-bold text-sm tracking-wide px-4 py-1">
-                EXPULSADO DEL EXAMEN
-              </span>
-            ) : duplicado ? (
-              <span className="rounded-full border border-red-300 bg-red-600 text-white font-bold text-sm tracking-wide px-4 py-1">
-                DUPLICADO EN LA IMPORTACIÓN
-              </span>
-            ) : conSituacion ? (
-              <span className="rounded-full border border-amber-300 bg-amber-100 text-amber-900 font-bold text-sm tracking-wide px-4 py-1">
-                SITUACIÓN EXCEPCIONAL
-              </span>
-            ) : habilitado && yaIngreso && !resultado.registrado ? (
-              <span className="rounded-full border border-amber-300 bg-amber-50 text-amber-800 font-bold text-sm tracking-wide px-4 py-1">
-                INGRESO YA REGISTRADO
-              </span>
-            ) : habilitado && enOtroExamen ? (
-              <span className="rounded-full border border-amber-300 bg-amber-50 text-amber-800 font-bold text-sm tracking-wide px-4 py-1">
-                EN OTRO EXAMEN
-              </span>
-            ) : habilitado ? (
-              <span className="rounded-full border border-green-300 bg-green-50 text-green-700 font-bold text-sm tracking-wide px-4 py-1">
-                HABILITADO
-              </span>
-            ) : (
-              <span className="rounded-full border border-red-300 bg-red-50 text-red-700 font-bold text-sm tracking-wide px-4 py-1">
-                NO HABILITADO
-              </span>
+      {/* HU-11: resultado de la validacion (un solo bloque, se reemplaza en cada verificacion) */}
+      {estado && (
+        <div className={`bg-white rounded-2xl border shadow-md mb-5 overflow-hidden ${TONOS[estado.tono].borde}`}>
+          <div className={`flex flex-wrap items-center gap-3 px-4 sm:px-5 py-4 ${TONOS[estado.tono].fondo}`} role="status" aria-live="polite">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${TONOS[estado.tono].icono}`}>
+              {estado.tono === 'exito' ? <CheckIcon size={22} /> : estado.tono === 'aviso' ? <AlertaIcon size={22} /> : <XIcon size={22} />}
+            </span>
+            <div className="flex-1 min-w-[12rem]">
+              <p className={`text-lg font-bold ${TONOS[estado.tono].texto}`}>{estado.titulo}</p>
+              <p className={`text-sm ${TONOS[estado.tono].texto}`}>{estado.detalle}</p>
+            </div>
+            {riesgoActual && (
+              <button
+                type="button"
+                onClick={() => setVentana({ riesgo: riesgoActual, contexto: noEncontrado ? { noEncontrado: noEncontrado.mensaje } : resultado })}
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium ${
+                  riesgoActual.incidencia
+                    ? 'border-green-300 bg-white text-green-700'
+                    : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50'
+                }`}
+              >
+                {riesgoActual.incidencia ? 'Incidencia registrada' : 'En la central de riesgos · Registrar incidencia'}
+              </button>
             )}
           </div>
 
-          {/* Sprint 4: aviso destacado cuando el estudiante no esta inscrito en el examen */}
-          {noInscrito && (
-            <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-800">
-              <span className="shrink-0 text-red-600 mt-0.5"><AlertaIcon size={24} /></span>
-              <div>
-                <p className="font-bold">El estudiante no está inscrito en este examen</p>
-                <p className="text-sm mt-0.5">
-                  No se puede registrar su ingreso mientras no esté inscrito en el examen seleccionado.
-                </p>
+          {resultado && (
+            <div className="px-5 py-4">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-kairos-50 text-kairos-700 font-semibold">
+                  {iniciales(resultado.estudiante.nombre_completo)}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-semibold text-gray-800 truncate">{resultado.estudiante.nombre_completo}</p>
+                  <p className="text-sm text-gray-500">
+                    {resultado.estudiante.codigo_universitario} · CI {resultado.estudiante.documento_identidad || 'no registrado'}
+                  </p>
+                </div>
               </div>
-            </div>
-          )}
+              <dl className="grid gap-x-6 sm:grid-cols-2">
+                <Dato etiqueta="Carrera" valor={resultado.estudiante.carrera} />
+                <Dato etiqueta="Correo institucional" valor={resultado.estudiante.correo_institucional} />
+              </dl>
 
-          <dl>
-            <Dato etiqueta="Nombre completo" valor={resultado.estudiante.nombre_completo} />
-            <Dato etiqueta="Código universitario" valor={resultado.estudiante.codigo_universitario} />
-            <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad || "No registrado"} />
-            <Dato etiqueta="Carrera" valor={resultado.estudiante.carrera} />
-            <Dato etiqueta="Correo institucional" valor={resultado.estudiante.correo_institucional} />
-          </dl>
-
-          {resultado.estado === 'no_habilitado' && (
-            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-3">
-              <span className="font-bold">Motivo de inhabilitación:</span> {resultado.motivo}
-            </div>
-          )}
-
-          {/* HU-11 (8): asignatura, fecha, hora y ambiente del examen */}
-          <p className="mt-4 text-sm text-gray-500">
-            Examen: {resultado.examen.asignatura} · {resultado.examen.fecha} · {resultado.examen.hora} · {resultado.examen.ambiente}
-          </p>
-
-          {/* Sprint 4 (observacion 8): el estudiante ya esta rindiendo otro examen */}
-          {enOtroExamen && (
-            <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <p className="font-semibold">El estudiante ya está rindiendo otro examen</p>
-              <p className="mt-1">
-                {resultado.otro_examen.asignatura} · {resultado.otro_examen.fecha} · {resultado.otro_examen.hora}
-                {resultado.otro_examen.ambiente ? ` · ${resultado.otro_examen.ambiente}` : ''} — ingresó a las{' '}
-                {resultado.otro_examen.hora_ingreso}.
-              </p>
-              <p className="mt-1">
-                No puede ingresar a dos exámenes a la vez. Si sale de ese examen para rendir este, registra su salida con una
-                observación.
-              </p>
-              <label className="mt-3 flex items-center gap-2 font-medium">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-amber-600"
-                  checked={conSalida}
-                  onChange={(e) => {
-                    setConSalida(e.target.checked);
-                    setErrorObservacion('');
-                  }}
-                />
-                Registrar su salida del otro examen y permitir el ingreso
-              </label>
-              {conSalida && (
-                <div className="mt-2">
-                  <label htmlFor="observacion-salida" className="block text-xs font-medium text-amber-900 mb-1">
-                    Observación (obligatoria)
+              {/* Sprint 4 (observacion 8): el estudiante ya esta rindiendo otro examen */}
+              {enOtroExamen && (
+                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p>
+                    <span className="font-semibold">Otro examen:</span> {resultado.otro_examen.asignatura} · {resultado.otro_examen.fecha} ·{' '}
+                    {resultado.otro_examen.hora}
+                    {resultado.otro_examen.ambiente ? ` · ${resultado.otro_examen.ambiente}` : ''} — ingresó a las{' '}
+                    {resultado.otro_examen.hora_ingreso}.
+                  </p>
+                  <label className="mt-3 flex items-center gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-amber-600"
+                      checked={conSalida}
+                      onChange={(e) => {
+                        setConSalida(e.target.checked);
+                        setErrorObservacion('');
+                      }}
+                    />
+                    Registrar su salida del otro examen y permitir el ingreso
                   </label>
-                  <textarea
-                    id="observacion-salida"
-                    className="input bg-white"
-                    rows={2}
-                    maxLength={300}
-                    placeholder="Ej.: El estudiante entregó el examen de Cálculo y sale para rendir este examen."
-                    value={observacion}
-                    onChange={(e) => {
-                      setObservacion(e.target.value);
-                      setErrorObservacion('');
-                    }}
-                  />
-                  <p className="text-xs text-amber-800 mt-1">{observacion.length}/300 · La hora de salida se toma del servidor.</p>
-                  {errorObservacion && <p className="text-xs text-red-600 mt-1">{errorObservacion}</p>}
+                  {conSalida && (
+                    <div className="mt-2">
+                      <label htmlFor="observacion-salida" className="block text-xs font-medium text-amber-900 mb-1">
+                        Observación (obligatoria)
+                      </label>
+                      <textarea
+                        id="observacion-salida"
+                        className="input bg-white"
+                        rows={2}
+                        maxLength={300}
+                        placeholder="Ej.: El estudiante entregó el examen de Cálculo y sale para rendir este examen."
+                        value={observacion}
+                        onChange={(e) => {
+                          setObservacion(e.target.value);
+                          setErrorObservacion('');
+                        }}
+                      />
+                      <p className="text-xs text-amber-800 mt-1">{observacion.length}/300 · La hora de salida se toma del servidor.</p>
+                      {errorObservacion && <p className="text-xs text-red-600 mt-1">{errorObservacion}</p>}
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Presentacion final: expulsion del estudiante en este examen */}
-          {expulsado && (
-            <div role="alert" className="mt-4 flex items-start gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-800">
-              <span className="shrink-0 text-red-600 mt-0.5"><AlertaIcon size={22} /></span>
-              <div className="text-sm">
-                <p className="font-bold">El estudiante fue expulsado de este examen</p>
-                <p className="mt-0.5">
+              {/* Presentacion final: expulsion del estudiante en este examen */}
+              {expulsado && (
+                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                   Expulsado a las {resultado.expulsion.hora}
                   {resultado.expulsion.registrado_por ? ` por ${resultado.expulsion.registrado_por}` : ''}. Motivo:{' '}
                   {resultado.expulsion.motivo}
+                </div>
+              )}
+
+              {/* Presentacion final: duplicado en la importacion desde Excel */}
+              {duplicado && <CajaDuplicado duplicado={resultado.duplicado} />}
+
+              {/* Presentacion final: situacion excepcional registrada (HU-25) */}
+              {conSituacion && <CajaSituacion situacion={resultado.situacion} />}
+
+              {nota?.tipo === 'error' && (
+                <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{nota.texto}</p>
+              )}
+
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-gray-100 pt-4">
+                {/* HU-11 (8): asignatura, fecha, hora y ambiente del examen */}
+                <p className="text-xs text-gray-500">
+                  {resultado.examen.asignatura} · {resultado.examen.fecha} · {resultado.examen.hora} · {resultado.examen.ambiente}
                 </p>
-                <p className="mt-0.5">No puede volver a ingresar a este examen.</p>
+                {/* El boton solo aparece cuando el ingreso se puede registrar. */}
+                {!resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && (
+                  <button
+                    type="button"
+                    onClick={registrarIngreso}
+                    disabled={!botonActivo}
+                    className={`text-sm font-medium rounded-lg px-6 py-2.5 ${
+                      botonActivo ? 'bg-kairos-gradient text-white shadow-glow' : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
+                  >
+                    {registrando ? 'Registrando...' : enOtroExamen && conSalida ? 'Registrar salida e ingreso' : 'Registrar ingreso'}
+                  </button>
+                )}
               </div>
             </div>
           )}
-
-          {/* Presentacion final: duplicado en la importacion desde Excel */}
-          {duplicado && <CajaDuplicado duplicado={resultado.duplicado} />}
-
-          {/* Presentacion final: situacion excepcional registrada (HU-25) */}
-          {conSituacion && <CajaSituacion situacion={resultado.situacion} />}
-
-          {/* HU-13 (4): usuario que registro el primer ingreso */}
-          {resultado.ingreso_previo && (
-            <p className="mt-1 text-sm text-gray-500">
-              Primer ingreso registrado {resultado.ingreso_previo.hora ? `a las ${resultado.ingreso_previo.hora} ` : ''}por:{' '}
-              {resultado.ingreso_previo.registrado_por}
-              {resultado.ingreso_previo.ambiente ? ` · ${resultado.ingreso_previo.ambiente}` : ''}
-            </p>
-          )}
-
-          <div className="flex justify-end mt-4">
-            <button
-              type="button"
-              onClick={registrarIngreso}
-              disabled={!botonActivo}
-              className={`text-sm font-medium rounded-lg px-5 py-2 shadow-sm ${
-                botonActivo ? 'bg-kairos-gradient text-white' : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-              }`}
-            >
-              {enOtroExamen && conSalida ? 'Registrar salida e ingreso' : 'Registrar ingreso'}
-            </button>
-          </div>
         </div>
       )}
 
       {/* HU-12: ultimos ingresos y contador */}
       {examenId && resumen && (
-        <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
+        <div className="bg-white rounded-2xl border border-kairos-100/70 shadow-md p-5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-lg font-semibold text-gray-800">Últimos ingresos</h2>
-            <span className="text-kairos-700 font-bold">
+            <span className="rounded-full bg-kairos-50 px-3 py-1 text-sm font-semibold text-kairos-700">
               {resumen.ingresados} ingresados / {resumen.habilitados} habilitados
             </span>
           </div>
@@ -672,8 +707,8 @@ export default function ControlIngreso() {
               </thead>
               <tbody>
                 {resumen.ultimos.map((i) => (
-                  <tr key={i.id} className="border-t border-gray-100">
-                    <td className="px-3 py-2 whitespace-nowrap">{i.hora}</td>
+                  <tr key={i.id} className="border-t border-gray-100 hover:bg-gray-50">
+                    <td className="px-3 py-2 whitespace-nowrap font-medium text-gray-700">{i.hora}</td>
                     <td className="px-3 py-2">{i.nombre}</td>
                     <td className="px-3 py-2">{i.codigo}</td>
                     <td className="px-3 py-2">{i.documento}</td>
@@ -698,15 +733,12 @@ export default function ControlIngreso() {
 
       {/* HU-26 + Sprint 4 (observacion 9): CENTRAL DE RIESGOS del examen */}
       {examenId && (
-        <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
+        <div className="bg-white rounded-2xl border border-kairos-100/70 shadow-md p-5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
             <h2 className="text-lg font-semibold text-gray-800">Central de riesgos del examen</h2>
-            <span className="text-sm text-gray-500">{intentos.length} registrados</span>
           </div>
           <p className="text-xs text-gray-500 mb-3">
-            Intentos de ingreso que no corresponden (personas no registradas, QR no válidos, estudiantes no inscritos, no
-            habilitados, que ya registraron su ingreso, que fueron expulsados o que ya están rindiendo otro examen), además de
-            las expulsiones y situaciones excepcionales registradas en el examen. Los registros no se pueden modificar ni
+            Intentos de ingreso que no corresponden, expulsiones y situaciones excepcionales del examen. No se pueden modificar ni
             eliminar.
           </p>
 
@@ -760,7 +792,7 @@ export default function ControlIngreso() {
               </thead>
               <tbody>
                 {intentosVisibles.map((i) => (
-                  <tr key={i.id} className={`border-t border-gray-100 ${ventana?.riesgo.id === i.id ? 'bg-amber-50/70' : ''}`}>
+                  <tr key={i.id} className={`border-t border-gray-100 ${ventana?.riesgo.id === i.id ? 'bg-amber-50' : 'hover:bg-gray-50'}`}>
                     <td className="px-3 py-2 whitespace-nowrap">{i.hora}</td>
                     <td className="px-3 py-2">{i.codigo}</td>
                     <td className="px-3 py-2">{i.nombre ?? <span className="text-red-700 font-medium">Persona no registrada</span>}</td>
