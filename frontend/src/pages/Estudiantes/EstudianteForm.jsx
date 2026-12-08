@@ -19,6 +19,9 @@ import {
   MailIcon,
 } from '../../components/Iconos';
 
+// Nombre que muestra el sistema para un estudiante importado sin nombre (ImportacionController::SIN_NOMBRE).
+const SIN_NOMBRE = 'Sin nombre registrado';
+
 const initial = {
   codigo_universitario: '',
   documento_identidad: '',
@@ -61,6 +64,10 @@ export default function EstudianteForm({ modo = 'registrar' }) {
   // Sprint 4 (observacion 11): al editar solo se modifican el correo institucional y las
   // carreras. El codigo universitario (identificador), el documento y el nombre quedan fijos.
   const datosFijos = soloLectura || modo === 'editar';
+  // Presentacion final: un estudiante importado sin documento puede completarlo al editar.
+  const sinDocumento = modo === 'editar' && editando && original && !original.documento_identidad;
+  // Igual con el nombre: un estudiante importado sin nombre puede completarlo al editar.
+  const sinNombre = modo === 'editar' && editando && original && original.nombre_completo === SIN_NOMBRE;
 
   useEffect(() => {
     api.get('/carreras').then((res) => setCarreras(res.data));
@@ -73,7 +80,8 @@ export default function EstudianteForm({ modo = 'registrar' }) {
           const datos = {
             codigo_universitario: res.data.codigo_universitario ?? '',
             documento_identidad: res.data.documento_identidad ?? '',
-            nombres: res.data.nombres ?? res.data.nombre_completo ?? '',
+            // Importado sin nombre: los campos quedan vacios para poder completarlos.
+            nombres: res.data.nombre_completo === SIN_NOMBRE ? '' : res.data.nombres ?? res.data.nombre_completo ?? '',
             apellidos: res.data.apellidos ?? '',
             nombre_completo: res.data.nombre_completo ?? '',
             correo_institucional: res.data.correo_institucional ?? '',
@@ -184,6 +192,11 @@ export default function EstudianteForm({ modo = 'registrar' }) {
         const res = await api.put(`/estudiantes/${id}`, {
           correo_institucional: form.correo_institucional,
           carreras: carrerasElegidas,
+          // Presentacion final: solo si el estudiante se importo sin documento.
+          ...(sinDocumento && form.documento_identidad.trim() ? { documento_identidad: form.documento_identidad.trim() } : {}),
+          ...(sinNombre && (form.nombres.trim() || form.apellidos.trim())
+            ? { nombres: nombrePropio(form.nombres) || null, apellidos: nombrePropio(form.apellidos) || null }
+            : {}),
         });
         // Vuelve a mostrar los datos (ya guardados) sin poder modificarlos.
         setOriginal(form);
@@ -198,7 +211,8 @@ export default function EstudianteForm({ modo = 'registrar' }) {
         codigo_universitario: res.data?.codigo_universitario ?? payload.codigo_universitario,
       });
       setForm(initial);
-      setMensaje('Estudiante registrado con éxito.');
+      // Presentacion final: el mensaje indica si se envio el correo con sus datos y su QR.
+      setMensaje(res.data?.message || 'Estudiante registrado con éxito.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       const campos = erroresCampos(err);
@@ -249,7 +263,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
       {(modo === 'editar' || modo === 'eliminar') && (
         <SelectorEstudiante
           modo={modo}
-          seleccionado={editando ? (original ? { titulo: original.nombre_completo, detalle: `${original.codigo_universitario} · ${original.documento_identidad}` } : { titulo: 'Cargando...' }) : null}
+          seleccionado={editando ? (original ? { titulo: original.nombre_completo, detalle: `${original.codigo_universitario} · ${original.documento_identidad || "sin CI"}` } : { titulo: 'Cargando...' }) : null}
         />
       )}
 
@@ -284,7 +298,8 @@ export default function EstudianteForm({ modo = 'registrar' }) {
           <input
             className={`input ${errores.documento_identidad ? 'input-error' : ''}`}
             value={form.documento_identidad}
-            disabled={datosFijos}
+            disabled={datosFijos && !sinDocumento}
+            placeholder={sinDocumento ? 'Se importó sin documento: puedes agregarlo' : undefined}
             onChange={(e) => set('documento_identidad', e.target.value)}
           />
         </Campo>
@@ -295,7 +310,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
               className={`input ${errores.nombres ? 'input-error' : ''}`}
               placeholder="Ej. Ana María"
               value={form.nombres}
-              disabled={datosFijos}
+              disabled={datosFijos && !sinNombre}
               onChange={(e) => set('nombres', e.target.value)}
               onBlur={(e) => set('nombres', nombrePropio(e.target.value))}
             />
@@ -306,7 +321,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
               className={`input ${errores.apellidos || nombreRepetido ? 'input-error' : ''}`}
               placeholder="Ej. Rivero Claros"
               value={form.apellidos}
-              disabled={datosFijos}
+              disabled={datosFijos && !sinNombre}
               onChange={(e) => set('apellidos', e.target.value)}
               onBlur={(e) => set('apellidos', nombrePropio(e.target.value))}
             />

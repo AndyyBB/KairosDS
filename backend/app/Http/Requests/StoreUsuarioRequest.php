@@ -26,7 +26,9 @@ class StoreUsuarioRequest extends FormRequest
             // El correo se valida como unico despues del nombre (ver after()).
             // Sprint 4: solo dominios de correo conocidos (Gmail, Outlook, ...) o de la UMSS.
             'correo_electronico' => ['bail', 'required', 'string', 'email', 'max:100', 'regex:'.CorreoPermitido::FORMATO, new CorreoPermitido],
-            'password' => ['bail', 'required', 'string', 'min:8'],
+            // Presentacion final: la contrasena es opcional; si no se escribe, el sistema genera
+            // una aleatoria segura y la envia al usuario por correo.
+            'password' => ['bail', 'nullable', 'string', 'min:8', 'max:100'],
             'rol_id' => ['bail', 'required', 'integer', 'exists:roles,id'],
         ];
     }

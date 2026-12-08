@@ -103,7 +103,7 @@ export default function EstudiantesList() {
             {!cargando && estudiantes.map((e) => (
               <tr key={e.id} className="border-t border-gray-100">
                 <td className="px-4 py-2">{e.codigo_universitario}</td>
-                <td className="px-4 py-2">{e.documento_identidad}</td>
+                <td className="px-4 py-2">{e.documento_identidad || <span className="text-gray-400">—</span>}</td>
                 <td className="px-4 py-2">
                   {puedeVerDatos ? (
                     <Link to={`/estudiantes/datos/${e.id}`} className={claseEnlaceNombre}>

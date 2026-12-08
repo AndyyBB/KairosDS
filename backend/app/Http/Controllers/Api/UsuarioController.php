@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateUsuarioRequest;
 use App\Mail\CuentaCreada;
 use App\Models\Role;
 use App\Models\Usuario;
+use App\Support\Contrasena;
 use App\Rules\CorreoPermitido;
 use App\Support\Historial;
 use Carbon\Carbon;
@@ -41,23 +42,27 @@ class UsuarioController extends Controller
     public function store(StoreUsuarioRequest $request)
     {
         $data = $request->validated();
+        // Presentacion final: sin contrasena, el sistema genera una aleatoria y segura.
+        $generada = blank($data['password'] ?? null);
+        $contrasena = $generada ? Contrasena::aleatoria() : $data['password'];
 
         $usuario = Usuario::create([
             'nombres' => trim($data['nombres']),
             'apellidos' => trim($data['apellidos']),
             'correo_electronico' => $data['correo_electronico'],
-            'contrasena_hash' => Hash::make($data['password']),
+            'contrasena_hash' => Hash::make($contrasena),
             'rol_id' => $data['rol_id'],
         ]);
         $usuario->load('rol');
         // Sprint 4 (observacion 17): el rol queda vigente desde ahora.
         $this->abrirPeriodoRol($usuario, (int) $usuario->rol_id, $request->user()?->id);
 
-        // Sprint 4 (observacion 4): se avisa al usuario por correo que se creo su cuenta.
-        // Si el correo no se puede enviar, la cuenta igual queda creada y se informa.
+        // Sprint 4 (observacion 4) y presentacion final: se envia al usuario un correo con los
+        // datos de su cuenta (incluidos el rol y la contrasena). Si el correo no se puede
+        // enviar, la cuenta igual queda creada y se informa.
         $correoEnviado = true;
         try {
-            Mail::to($usuario->correo_electronico)->send(new CuentaCreada($usuario, $request->user()?->nombre_completo));
+            Mail::to($usuario->correo_electronico)->send(new CuentaCreada($usuario, $request->user()?->nombre_completo, $contrasena, $generada));
         } catch (\Throwable $e) {
             $correoEnviado = false;
             Log::warning('No se pudo enviar el correo de cuenta creada a '.$usuario->correo_electronico.': '.$e->getMessage());
@@ -66,9 +71,14 @@ class UsuarioController extends Controller
         return response()->json([
             ...$usuario->toArray(),
             'correo_enviado' => $correoEnviado,
+            'contrasena_generada' => $generada,
+            // Solo si el correo no se envio, se muestra la contrasena generada para entregarla
+            // personalmente (una sola vez, en esta respuesta).
+            'contrasena_temporal' => $generada && ! $correoEnviado ? $contrasena : null,
             'message' => $correoEnviado
-                ? 'Usuario registrado con éxito. Se envió un correo a '.$usuario->correo_electronico.' para avisarle que se creó su cuenta.'
-                : 'Usuario registrado con éxito, pero no se pudo enviar el correo de aviso. Revisa la configuración de correo del servidor.',
+                ? 'Usuario registrado con éxito. Se envió un correo a '.$usuario->correo_electronico.' con los datos de su cuenta'
+                    .($generada ? ' y una contraseña generada automáticamente.' : '.')
+                : 'Usuario registrado con éxito, pero no se pudo enviar el correo con los datos de la cuenta. Revisa la configuración de correo del servidor.',
         ], 201);
     }
 

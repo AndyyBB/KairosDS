@@ -11,6 +11,7 @@ use App\Models\Incidencia;
 use App\Models\InscripcionExamen;
 use App\Models\IntentoIngreso;
 use App\Models\TipoIncidencia;
+use App\Support\CorreoEstudiante;
 use App\Support\Historial;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -31,6 +32,9 @@ use Illuminate\Support\Facades\DB;
 class ImportacionController extends Controller
 {
     public const MAX_FILAS = 3000;
+
+    // Nombre que se muestra de un estudiante importado sin nombre (hasta que se complete).
+    public const SIN_NOMBRE = 'Sin nombre registrado';
 
     // Motivo con el que el duplicado aparece en la central de riesgos (intentos_ingreso).
     public const MOTIVO_DUPLICADO = \App\Support\Riesgo::DUPLICADO_IMPORTACION;
@@ -75,13 +79,20 @@ class ImportacionController extends Controller
             'filas.*.correo_institucional' => ['nullable'],
             'filas.*.carrera' => ['nullable'],
             'confirmar' => ['sometimes', 'boolean'],
+            // Presentacion final: enviar a cada estudiante NUEVO un correo con sus datos y su QR.
+            'enviar_correos' => ['sometimes', 'boolean'],
+            // Carrera de los estudiantes cuya planilla no trae la carrera (por defecto, la
+            // carrera de la asignatura del examen).
+            'carrera_predeterminada_id' => ['nullable', 'integer', 'exists:carreras,id'],
         ], [
             'filas.required' => 'El archivo no tiene estudiantes.',
             'filas.min' => 'El archivo no tiene estudiantes.',
             'filas.max' => 'El archivo tiene más de '.self::MAX_FILAS.' estudiantes. Divídelo en varios archivos.',
         ]);
 
-        $revision = $this->revisar($data['filas'], $examen);
+        $examen->loadMissing('materia');
+        $carreraPredeterminada = Carrera::find($data['carrera_predeterminada_id'] ?? $examen->materia?->carrera_id);
+        $revision = $this->revisar($data['filas'], $examen, $carreraPredeterminada);
         $errores = collect($revision)->sum(fn ($f) => count($f['errores']));
 
         $resumen = [
@@ -111,51 +122,92 @@ class ImportacionController extends Controller
         $usuarioId = $request->user()->id;
         $tipoDuplicado = $this->tipoDuplicado();
 
-        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado) {
+        $nuevosIds = [];
+        DB::transaction(function () use ($revision, $examen, $usuarioId, $tipoDuplicado, &$nuevosIds) {
             $hoy = now('America/La_Paz')->toDateString();
             $ahora = Carbon::now();
 
+            // Presentacion final: listas masivas (cientos o miles de estudiantes). Los nuevos se
+            // guardan por lotes (unas pocas consultas por cada 500 estudiantes) en lugar de una por
+            // estudiante; la importacion queda en el historial como una sola operacion.
+            foreach (collect($revision)->where('estado', 'nuevo')->chunk(500) as $lote) {
+                DB::table('estudiantes')->insert($lote->map(fn ($f) => [
+                    'codigo_universitario' => $f['codigo_universitario'],
+                    'documento_identidad' => $f['documento_identidad'] !== '' ? $f['documento_identidad'] : null,
+                    'nombres' => $f['nombres'] !== '' ? $f['nombres'] : null,
+                    'apellidos' => $f['apellidos'] !== '' ? $f['apellidos'] : null,
+                    'nombre_completo' => ($f['nombres'] === '' && $f['apellidos'] === '')
+                        ? self::SIN_NOMBRE
+                        : mb_substr(trim(preg_replace('/\s+/u', ' ', $f['nombres'].' '.$f['apellidos'])), 0, 100),
+                    'correo_institucional' => $f['correo_institucional'],
+                    'carrera_id' => $f['carrera_id'],
+                    'activo' => true,
+                    'created_at' => $ahora,
+                    'updated_at' => $ahora,
+                ])->values()->all());
+
+                $ids = DB::table('estudiantes')
+                    ->whereIn('codigo_universitario', $lote->pluck('codigo_universitario')->all())
+                    ->pluck('id', 'codigo_universitario');
+                $filas = $lote->map(fn ($f) => ['id' => $ids[$f['codigo_universitario']], 'carrera' => $f['carrera_id']])->values();
+                array_push($nuevosIds, ...$filas->pluck('id')->all());
+
+                DB::table('estudiante_carrera')->insert($filas->map(fn ($e) => [
+                    'estudiante_id' => $e['id'], 'carrera_id' => $e['carrera'], 'fecha_inicio' => $hoy,
+                ])->all());
+                DB::table('inscripciones_examen')->insert($filas->map(fn ($e) => [
+                    'examen_id' => $examen->id, 'estudiante_id' => $e['id'], 'registrado_por' => $usuarioId,
+                    'created_at' => $ahora, 'updated_at' => $ahora,
+                ])->all());
+                DB::table('habilitaciones')->insert($filas->map(fn ($e) => [
+                    'examen_id' => $examen->id, 'estudiante_id' => $e['id'], 'habilitado' => true, 'registrado_por' => $usuarioId,
+                    'created_at' => $ahora, 'updated_at' => $ahora,
+                ])->all());
+            }
+
+            // Ya registrados con los mismos datos: se inscriben y habilitan en este examen, tambien
+            // por lotes (si ya tenian una inscripcion o habilitacion en el examen, se respeta).
+            foreach (collect($revision)->where('estado', 'existente')->pluck('estudiante_existente_id')->chunk(500) as $lote) {
+                DB::table('inscripciones_examen')->insertOrIgnore($lote->map(fn ($id) => [
+                    'examen_id' => $examen->id, 'estudiante_id' => $id, 'registrado_por' => $usuarioId,
+                    'created_at' => $ahora, 'updated_at' => $ahora,
+                ])->values()->all());
+                DB::table('habilitaciones')->insertOrIgnore($lote->map(fn ($id) => [
+                    'examen_id' => $examen->id, 'estudiante_id' => $id, 'habilitado' => true, 'registrado_por' => $usuarioId,
+                    'created_at' => $ahora, 'updated_at' => $ahora,
+                ])->values()->all());
+            }
+
+            // Registrados sin documento o sin nombre: se completan con los datos de esta planilla.
+            $idsRegistrados = collect($revision)->whereIn('estado', ['existente', 'inscrito'])->pluck('estudiante_existente_id');
+            $sinDocumento = DB::table('estudiantes')->whereIn('id', $idsRegistrados)->whereNull('documento_identidad')->pluck('id')->flip();
+            $sinNombre = DB::table('estudiantes')->whereIn('id', $idsRegistrados)->where('nombre_completo', self::SIN_NOMBRE)->pluck('id')->flip();
+
             foreach ($revision as $f) {
                 if ($f['estado'] === 'nuevo') {
-                    $estudiante = Estudiante::create([
-                        'codigo_universitario' => $f['codigo_universitario'],
-                        'documento_identidad' => $f['documento_identidad'],
-                        'nombres' => $f['nombres'],
-                        'apellidos' => $f['apellidos'],
-                        'correo_institucional' => $f['correo_institucional'],
-                        'carrera_id' => $f['carrera_id'],
-                    ]);
-                    $estudiante->carreras()->attach($f['carrera_id'], ['fecha_inicio' => $hoy]);
-
-                    InscripcionExamen::create([
-                        'examen_id' => $examen->id,
-                        'estudiante_id' => $estudiante->id,
-                        'registrado_por' => $usuarioId,
-                    ]);
-                    Habilitacion::create([
-                        'examen_id' => $examen->id,
-                        'estudiante_id' => $estudiante->id,
-                        'habilitado' => true,
-                        'registrado_por' => $usuarioId,
-                    ]);
-
                     continue;
                 }
 
                 // Presentacion final: estudiante ya registrado con los MISMOS datos (por ejemplo,
                 // la misma lista importada para otro examen): no se vuelve a registrar; se inscribe
                 // y se habilita en este examen. Si ya tenia una habilitacion en el examen, se respeta.
-                if ($f['estado'] === 'existente') {
-                    InscripcionExamen::firstOrCreate(
-                        ['examen_id' => $examen->id, 'estudiante_id' => $f['estudiante_existente_id']],
-                        ['registrado_por' => $usuarioId]
-                    );
-                    Habilitacion::firstOrCreate(
-                        ['examen_id' => $examen->id, 'estudiante_id' => $f['estudiante_existente_id']],
-                        ['habilitado' => true, 'registrado_por' => $usuarioId]
-                    );
+                // Si el estudiante se registro sin documento y esta planilla lo trae, se completa.
+                if (in_array($f['estado'], ['existente', 'inscrito'], true) && $f['documento_identidad'] !== ''
+                    && isset($sinDocumento[$f['estudiante_existente_id']])) {
+                    Estudiante::whereKey($f['estudiante_existente_id'])->whereNull('documento_identidad')
+                        ->update(['documento_identidad' => $f['documento_identidad']]);
+                }
+                // Igual con el nombre, si se importo sin nombre y esta planilla lo trae.
+                if (in_array($f['estado'], ['existente', 'inscrito'], true) && ($f['nombres'] !== '' || $f['apellidos'] !== '')
+                    && isset($sinNombre[$f['estudiante_existente_id']])) {
+                    $registrado = Estudiante::find($f['estudiante_existente_id']);
+                    if ($registrado?->nombre_completo === self::SIN_NOMBRE) {
+                        $registrado->update(['nombres' => $f['nombres'] ?: null, 'apellidos' => $f['apellidos'] ?: null]);
+                    }
+                }
 
-                    continue;
+                if ($f['estado'] === 'existente') {
+                    continue; // ya se inscribieron y habilitaron arriba, por lotes
                 }
 
                 // Ya estaba inscrito en este examen (la lista se importo otra vez): no se vuelve
@@ -217,6 +269,17 @@ class ImportacionController extends Controller
                 : ' '.$resumen['duplicados'].' estudiantes duplicados no se importaron y quedaron como incidencia en la central de riesgos.';
         }
 
+        // Presentacion final: correo con sus datos y su QR a cada estudiante NUEVO (se envian
+        // despues de responder, para no hacer esperar a la pantalla).
+        $correos = 0;
+        if (($data['enviar_correos'] ?? false) && $nuevosIds) {
+            $correos = count($nuevosIds);
+            CorreoEstudiante::enviarDespues($nuevosIds, $examen, $request->user()?->nombre_completo);
+            $mensaje .= $correos === 1
+                ? ' Se está enviando 1 correo con sus datos y su código QR.'
+                : " Se están enviando {$correos} correos con sus datos y su código QR (puede tardar unos minutos).";
+        }
+
         // Importacion repetida (la lista traia estudiantes ya inscritos en el examen): el frontend
         // muestra una advertencia. No se registra en la central de riesgos.
         return response()->json([
@@ -224,6 +287,7 @@ class ImportacionController extends Controller
             'filas' => $revision,
             'resumen' => $resumen,
             'importacion_repetida' => $resumen['ya_inscritos'] > 0,
+            'correos_enviandose' => $correos,
             'aviso_repetida' => $resumen['ya_inscritos'] === 1
                 ? '1 estudiante de la lista ya estaba inscrito en este examen y no se volvió a inscribir.'
                 : $resumen['ya_inscritos'].' estudiantes de la lista ya estaban inscritos en este examen y no se volvieron a inscribir.',
@@ -234,7 +298,7 @@ class ImportacionController extends Controller
 
     // Revisa cada fila: limpia los datos, valida el formato, busca la carrera y detecta
     // repetidos dentro del archivo y estudiantes ya registrados (duplicados).
-    private function revisar(array $filas, Examen $examen): array
+    private function revisar(array $filas, Examen $examen, ?Carrera $carreraPredeterminada = null): array
     {
         $carreras = Carrera::where('activo', true)->get();
         $porNombre = [];
@@ -244,8 +308,9 @@ class ImportacionController extends Controller
         }
 
         // Datos ya registrados (tambien los estudiantes eliminados, que se conservan).
-        $existentes = Estudiante::query()->get(['id', 'codigo_universitario', 'documento_identidad', 'correo_institucional', 'nombre_completo', 'activo']);
+        $existentes = Estudiante::query()->get(['id', 'codigo_universitario', 'documento_identidad', 'correo_institucional', 'nombre_completo', 'nombres', 'apellidos', 'activo']);
         $activos = $existentes->pluck('activo', 'id');
+        $porId = $existentes->keyBy('id');
         $inscritos = InscripcionExamen::where('examen_id', $examen->id)->pluck('estudiante_id')->flip();
         $porCodigo = $porDocumento = $porCorreo = $porNombreCompleto = [];
         foreach ($existentes as $e) {
@@ -255,7 +320,9 @@ class ImportacionController extends Controller
                 $porDocumento[$doc] = $e->id;
             }
             $porCorreo[mb_strtolower(trim((string) $e->correo_institucional))] = $e->id;
-            $porNombreCompleto[self::normalizar((string) $e->nombre_completo)] = $e->id;
+            if ($e->nombre_completo !== self::SIN_NOMBRE) {
+                $porNombreCompleto[self::claveNombre((string) $e->nombre_completo)] = $e->id;
+            }
         }
 
         $vistos = ['codigo' => [], 'documento' => [], 'correo' => [], 'nombre' => []];
@@ -273,6 +340,9 @@ class ImportacionController extends Controller
                 'carrera' => self::texto($fila['carrera'] ?? ''),
                 'carrera_id' => null,
                 'errores' => [],
+                // Presentacion final: observaciones que no impiden importar (correo o carrera
+                // completados por el sistema, documento no informado).
+                'avisos' => [],
                 'duplicado' => [],
                 'estudiante_existente_id' => null,
             ];
@@ -287,24 +357,29 @@ class ImportacionController extends Controller
                 $err[] = 'El campo Código universitario tiene un límite de 15 caracteres numéricos.';
             }
 
-            if ($f['documento_identidad'] === '') {
-                $err[] = 'El campo Documento de identidad es obligatorio.';
-            } elseif (mb_strlen($f['documento_identidad']) > 20) {
+            // Presentacion final: el documento de identidad es opcional (muchas planillas no lo
+            // traen). Si viene, se valida; un valor sin numeros ("-", "S/N") se toma como vacio.
+            if ($f['documento_identidad'] !== '' && self::numeroDocumento($f['documento_identidad']) === '') {
+                $f['documento_identidad'] = '';
+            }
+            if (mb_strlen($f['documento_identidad']) > 20) {
                 $err[] = 'El campo Documento de identidad tiene un límite de 20 caracteres.';
-            } elseif (self::numeroDocumento($f['documento_identidad']) === '') {
-                $err[] = 'El campo Documento de identidad no es válido.';
             }
 
+            // Presentacion final (indicacion de la ingeniera): son obligatorios el codigo SIS, los
+            // nombres, los apellidos y el correo institucional. El documento y la carrera son opcionales.
             foreach (['nombres' => 'Nombres', 'apellidos' => 'Apellidos'] as $campo => $etiqueta) {
                 if ($f[$campo] === '') {
                     $err[] = "El campo {$etiqueta} es obligatorio.";
-                } elseif (! preg_match('/^[\pL\s]+$/u', $f[$campo])) {
+                } elseif (! preg_match("/^[\\pL\\s.'’-]+$/u", $f[$campo])) {
                     $err[] = 'Los '.mb_strtolower($etiqueta).' solo contienen letras.';
                 } elseif (mb_strlen($f[$campo]) > 50) {
                     $err[] = "El campo {$etiqueta} tiene un límite de 50 caracteres.";
                 }
             }
 
+            // Correo institucional obligatorio: debe ser CodigoUniversitario@est.umss.edu (ahi le
+            // llega el correo con su QR).
             if ($f['correo_institucional'] === '') {
                 $err[] = 'El campo Correo institucional es obligatorio.';
             } elseif (! preg_match('/^[0-9]+@est\.umss\.edu$/', $f['correo_institucional'])
@@ -313,12 +388,21 @@ class ImportacionController extends Controller
                 $err[] = 'El correo institucional no es válido: debe ser CódigoUniversitario@est.umss.edu.';
             }
 
-            if ($f['carrera'] === '') {
-                $err[] = 'El campo Carrera es obligatorio.';
-            } elseif (! isset($porNombre[self::clave($f['carrera'])])) {
-                $err[] = 'La carrera "'.$f['carrera'].'" no existe en el sistema.';
-            } else {
+            // Carrera: la de la planilla si existe en el sistema; si no viene o no se reconoce, la
+            // carrera elegida al importar (por defecto, la de la asignatura del examen).
+            if ($f['carrera'] !== '' && isset($porNombre[self::clave($f['carrera'])])) {
                 $f['carrera_id'] = $porNombre[self::clave($f['carrera'])]->id;
+                $f['carrera'] = $porNombre[self::clave($f['carrera'])]->nombre;
+            } elseif ($carreraPredeterminada) {
+                if ($f['carrera'] !== '') {
+                    $f['avisos'][] = 'La carrera "'.$f['carrera'].'" no existe en el sistema: se usará '.$carreraPredeterminada->nombre.'.';
+                }
+                $f['carrera_id'] = $carreraPredeterminada->id;
+                $f['carrera'] = $carreraPredeterminada->nombre;
+            } elseif ($f['carrera'] === '') {
+                $err[] = 'El campo Carrera es obligatorio.';
+            } else {
+                $err[] = 'La carrera "'.$f['carrera'].'" no existe en el sistema.';
             }
 
             // Datos repetidos dentro del mismo archivo: es un error del Excel.
@@ -326,14 +410,20 @@ class ImportacionController extends Controller
                 'codigo' => [mb_strtolower($f['codigo_universitario']), 'El código universitario'],
                 'documento' => [self::numeroDocumento($f['documento_identidad']), 'El documento de identidad'],
                 'correo' => [$f['correo_institucional'], 'El correo institucional'],
-                'nombre' => [self::normalizar($f['nombres'].' '.$f['apellidos']), 'El estudiante con estos nombres y apellidos'],
+                'nombre' => [self::claveNombre($f['nombres'].' '.$f['apellidos']), 'El estudiante con estos nombres y apellidos'],
             ];
             foreach ($claves as $tipo => [$valor, $texto]) {
                 if ($valor === '' || $valor === ' ') {
                     continue;
                 }
                 if (isset($vistos[$tipo][$valor])) {
-                    $err[] = "{$texto} está repetido en la fila {$vistos[$tipo][$valor]} del archivo.";
+                    // Presentacion final (listas masivas): dos estudiantes con el mismo nombre y
+                    // distinto codigo SIS son homonimos, no un error; el codigo es el que identifica.
+                    if ($tipo === 'nombre') {
+                        $f['avisos'][] = "Otro estudiante de la planilla (fila {$vistos[$tipo][$valor]}) tiene el mismo nombre, con otro código SIS.";
+                    } else {
+                        $err[] = "{$texto} está repetido en la fila {$vistos[$tipo][$valor]} del archivo.";
+                    }
                 } else {
                     $vistos[$tipo][$valor] = $f['fila'];
                 }
@@ -348,25 +438,44 @@ class ImportacionController extends Controller
             //   incidencia en la central de riesgos.
             if (! $err) {
                 $idCod = $porCodigo[mb_strtolower($f['codigo_universitario'])] ?? null;
-                $idDoc = $porDocumento[self::numeroDocumento($f['documento_identidad'])] ?? null;
+                $sinDocumento = $f['documento_identidad'] === '';
+                $idDoc = $sinDocumento ? null : ($porDocumento[self::numeroDocumento($f['documento_identidad'])] ?? null);
                 $idCorreo = $porCorreo[$f['correo_institucional']] ?? null;
-                $idNom = $porNombreCompleto[self::normalizar($f['nombres'].' '.$f['apellidos'])] ?? null;
-                $ids = array_values(array_unique(array_filter([$idCod, $idDoc, $idCorreo, $idNom])));
+                $sinNombre = $f['nombres'] === '' && $f['apellidos'] === '';
+                $idNom = $sinNombre ? null : ($porNombreCompleto[self::claveNombre($f['nombres'].' '.$f['apellidos'])] ?? null);
+                // Presentacion final (listas masivas): el nombre NO identifica al estudiante, el
+                // codigo SIS si. Otro estudiante registrado con el mismo nombre y otro codigo es un
+                // homonimo: se avisa, pero se registra igual.
+                if ($idNom && $idNom !== $idCod && ! $idCod) {
+                    $f['avisos'][] = 'Hay otro estudiante registrado con el mismo nombre (código '
+                        .($porId[$idNom]->codigo_universitario ?? '').'): se registra igual porque el código SIS es distinto.';
+                }
+                $ids = array_values(array_unique(array_filter([$idCod, $idDoc, $idCorreo])));
 
                 if ($ids) {
-                    $id = $idCod ?? $idDoc ?? $idCorreo ?? $idNom;
+                    $id = $idCod ?? $idDoc ?? $idCorreo;
                     $f['estudiante_existente_id'] = $id;
-                    $mismo = count($ids) === 1 && $idCod && $idDoc === $idCod && $idCorreo === $idCod && $idNom === $idCod;
+                    // Es el mismo estudiante si coinciden el codigo, el nombre (sin importar tildes,
+                    // mayusculas ni el orden de nombres y apellidos), el correo y, si la planilla
+                    // lo trae, el documento (si el registrado no tenia documento, se completa).
+                    $documentoCoincide = $sinDocumento || $idDoc === $idCod
+                        || ($idDoc === null && blank(($porId[$idCod] ?? null)?->documento_identidad));
+                    // Igual con el nombre: si la planilla no lo trae, o el registrado no tenia nombre.
+                    $registrado = ($porId[$idCod] ?? null);
+                    // (se compara con el nombre del estudiante de ese codigo, por si hay homonimos).
+                    $nombreCoincide = $sinNombre || ($registrado?->nombre_completo === self::SIN_NOMBRE)
+                        || ($registrado && self::claveNombre((string) $registrado->nombre_completo) === self::claveNombre($f['nombres'].' '.$f['apellidos']));
+                    $mismo = count($ids) === 1 && $idCod && $documentoCoincide && $idCorreo === $idCod && $nombreCoincide;
 
                     if ($mismo && ($activos[$id] ?? false)) {
                         $f['estado_existente'] = isset($inscritos[$id]) ? 'inscrito' : 'existente';
                     } elseif ($mismo) {
                         $f['duplicado'][] = 'El estudiante fue eliminado del sistema.';
                     } else {
-                        if ($idCod && $idDoc !== $idCod) {
+                        if ($idCod && ! $documentoCoincide) {
                             $f['duplicado'][] = 'El código universitario ya está registrado con otro documento de identidad.';
                         }
-                        if ($idCod && $idNom !== $idCod) {
+                        if ($idCod && ! $nombreCoincide) {
                             $f['duplicado'][] = 'El código universitario ya está registrado con otros nombres y apellidos.';
                         }
                         if ($idDoc && $idDoc !== $idCod) {
@@ -374,9 +483,6 @@ class ImportacionController extends Controller
                         }
                         if ($idCorreo && $idCorreo !== $idCod) {
                             $f['duplicado'][] = 'El correo institucional ya pertenece a otro estudiante registrado.';
-                        }
-                        if ($idNom && $idNom !== $idCod) {
-                            $f['duplicado'][] = 'Ya existe otro estudiante registrado con estos nombres y apellidos.';
                         }
                         if (! $f['duplicado']) {
                             $f['duplicado'][] = 'Los datos no coinciden con los del estudiante registrado.';
@@ -410,6 +516,16 @@ class ImportacionController extends Controller
         }
 
         return trim(preg_replace('/\s+/u', ' ', (string) $valor));
+    }
+
+    // Para comparar nombres: sin tildes ni mayusculas y sin importar el orden de las palabras
+    // ("PEREZ LOPEZ JUAN" = "Juan Pérez López").
+    private static function claveNombre(string $texto): string
+    {
+        $palabras = preg_split('/\s+/u', self::clave($texto), -1, PREG_SPLIT_NO_EMPTY);
+        sort($palabras);
+
+        return implode(' ', $palabras);
     }
 
     private static function normalizar(string $texto): string

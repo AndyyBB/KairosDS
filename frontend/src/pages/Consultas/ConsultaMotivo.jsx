@@ -121,7 +121,7 @@ export default function ConsultaMotivo() {
             <dl>
               <Dato etiqueta="Nombre completo" valor={resultado.estudiante.nombre_completo} />
               <Dato etiqueta="Código universitario" valor={resultado.estudiante.codigo_universitario} />
-              <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad} />
+              <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad || "No registrado"} />
               <Dato etiqueta="Examen" valor={`${resultado.examen.asignatura} · ${resultado.examen.fecha} · ${resultado.examen.hora}`} />
             </dl>
             <div className="mt-4 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-3">

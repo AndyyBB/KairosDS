@@ -27,6 +27,12 @@ class UpdateEstudianteRequest extends FormRequest
 
         return [
             'correo_institucional' => ['bail', 'sometimes', 'required', 'string', 'max:100', 'email', Rule::unique('estudiantes', 'correo_institucional')->ignore($id)],
+            // Presentacion final: el documento solo se puede agregar si el estudiante se importo
+            // sin documento (ver EstudianteController@update); si ya tiene uno, se ignora.
+            'documento_identidad' => ['bail', 'sometimes', 'nullable', 'string', 'max:20', Rule::unique('estudiantes', 'documento_identidad')->ignore($id)],
+            // Presentacion final: el nombre solo se puede agregar si el estudiante se importo sin nombre.
+            'nombres' => ['bail', 'sometimes', 'nullable', 'string', 'max:50', "regex:/^[\\pL\\s.'’-]+$/u"],
+            'apellidos' => ['bail', 'sometimes', 'nullable', 'string', 'max:50', "regex:/^[\\pL\\s.'’-]+$/u"],
             'carreras' => ['bail', 'sometimes', 'required', 'array', 'min:1'],
             'carreras.*' => ['bail', 'required', 'integer', 'distinct', 'exists:carreras,id'],
         ];

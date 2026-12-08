@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreEstudianteRequest;
 use App\Http\Requests\UpdateEstudianteRequest;
 use App\Models\Estudiante;
+use App\Support\CorreoEstudiante;
 use App\Support\Historial;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -84,7 +85,18 @@ class EstudianteController extends Controller
             return $estudiante;
         });
 
-        return response()->json($estudiante->load('carrera', 'carreras'), 201);
+        // Presentacion final: se envia al estudiante un correo con sus datos y su codigo QR.
+        // Si no se puede enviar, el estudiante igual queda registrado y se informa.
+        $estudiante->load('carrera', 'carreras');
+        $correoEnviado = CorreoEstudiante::enviar($estudiante, null, $request->user()?->nombre_completo);
+
+        return response()->json([
+            ...$estudiante->toArray(),
+            'correo_enviado' => $correoEnviado,
+            'message' => $correoEnviado
+                ? 'Estudiante registrado con éxito. Se envió un correo a '.$estudiante->correo_institucional.' con sus datos y su código QR.'
+                : 'Estudiante registrado con éxito, pero no se pudo enviar el correo con sus datos. Revisa la configuración de correo del servidor.',
+        ], 201);
     }
 
     public function show(Estudiante $estudiante)
@@ -106,6 +118,22 @@ class EstudianteController extends Controller
         $data = $request->validated();
         $carreras = isset($data['carreras']) ? array_values(array_map('intval', $data['carreras'])) : null;
         unset($data['carreras']);
+        // Presentacion final: el nombre tampoco se modifica; solo se completa si el estudiante se
+        // importo sin nombre.
+        if ($estudiante->nombre_completo !== ImportacionController::SIN_NOMBRE
+            || (blank($data['nombres'] ?? null) && blank($data['apellidos'] ?? null))) {
+            unset($data['nombres'], $data['apellidos']);
+        }
+        // Presentacion final: el documento de identidad no se modifica, solo se completa si el
+        // estudiante se importo sin documento.
+        if (filled($estudiante->documento_identidad) || blank($data['documento_identidad'] ?? null)) {
+            unset($data['documento_identidad']);
+        } elseif (preg_replace('/[^0-9]/', '', $data['documento_identidad']) === '') {
+            return response()->json([
+                'message' => 'El campo Documento de identidad no es válido.',
+                'errors' => ['documento_identidad' => ['El campo Documento de identidad no es válido.']],
+            ], 422);
+        }
 
         DB::transaction(function () use ($estudiante, $data, $carreras) {
             if ($carreras !== null) {

@@ -189,7 +189,12 @@ export default function UsuarioForm({ modo = 'registrar' }) {
       // Sprint 4: el mensaje indica si se envio el correo de aviso al usuario.
       setForm(FORM_INICIAL);
       setVerPassword(false);
-      setMensaje(res.data?.message || 'Usuario registrado con éxito.');
+      // Si el correo no se pudo enviar y la contrasena la genero el sistema, se muestra una
+      // sola vez para entregarla personalmente.
+      setMensaje(
+        (res.data?.message || 'Usuario registrado con éxito.')
+          + (res.data?.contrasena_temporal ? ` Contraseña generada: ${res.data.contrasena_temporal} (anótala y entrégala al usuario).` : ''),
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       const campos = erroresCampos(err);
@@ -301,7 +306,7 @@ export default function UsuarioForm({ modo = 'registrar' }) {
         {(!editando || modoEdicion) && (
         <div>
           <Etiqueta icon={<LockIcon />}>
-            {editando ? 'Nueva contraseña (opcional)' : 'Contraseña'}
+            {editando ? 'Nueva contraseña (opcional)' : 'Contraseña (opcional)'}
           </Etiqueta>
           <div className="relative">
             <input
@@ -310,7 +315,7 @@ export default function UsuarioForm({ modo = 'registrar' }) {
               className="input pr-10"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={editando ? 'Dejar en blanco para no cambiarla' : ''}
+              placeholder={editando ? 'Dejar en blanco para no cambiarla' : 'Déjala vacía para que el sistema genere una segura'}
             />
             <button
               type="button"
@@ -372,7 +377,9 @@ export default function UsuarioForm({ modo = 'registrar' }) {
 
         {modo === 'registrar' && (
           <p className="text-xs text-gray-500">
-            Al guardar, el sistema envía un correo al usuario para avisarle que se creó su cuenta (por seguridad, sin la contraseña).
+            Al guardar, el sistema envía al usuario un correo con los datos de su cuenta: nombres, apellidos, correo, rol y contraseña.
+            Si no escribes una contraseña, el sistema genera una aleatoria segura (12 caracteres con mayúsculas, minúsculas,
+            números y símbolos).
           </p>
         )}
 

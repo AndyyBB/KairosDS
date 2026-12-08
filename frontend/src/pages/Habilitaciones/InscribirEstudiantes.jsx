@@ -392,7 +392,7 @@ function PanelInscribir({ examenId, cerrado = false }) {
                 </td>
                 <td className="px-4 py-2">{e.nombre_completo}</td>
                 <td className="px-4 py-2 text-gray-500">{e.codigo_universitario}</td>
-                <td className="px-4 py-2 text-gray-500">{e.documento_identidad}</td>
+                <td className="px-4 py-2 text-gray-500">{e.documento_identidad || "—"}</td>
                 <td className="px-4 py-2 text-gray-500">{carrerasDe(e)}</td>
                 <td className="px-4 py-2">
                   <span
@@ -581,7 +581,7 @@ function PanelDesinscribir({ examenId, cerrado = false }) {
                 </td>
                 <td className="px-4 py-2">{e.nombre_completo}</td>
                 <td className="px-4 py-2 text-gray-500">{e.codigo_universitario}</td>
-                <td className="px-4 py-2 text-gray-500">{e.documento_identidad}</td>
+                <td className="px-4 py-2 text-gray-500">{e.documento_identidad || "—"}</td>
                 <td className="px-4 py-2 text-gray-500">{carrerasDe(e)}</td>
                 <td className="px-4 py-2 text-xs text-gray-500">
                   {e.con_ingreso ? 'Ya registró su ingreso: no se puede desinscribir.' : '—'}

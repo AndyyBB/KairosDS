@@ -536,7 +536,7 @@ export default function ControlIngreso() {
           <dl>
             <Dato etiqueta="Nombre completo" valor={resultado.estudiante.nombre_completo} />
             <Dato etiqueta="Código universitario" valor={resultado.estudiante.codigo_universitario} />
-            <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad} />
+            <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad || "No registrado"} />
             <Dato etiqueta="Carrera" valor={resultado.estudiante.carrera} />
             <Dato etiqueta="Correo institucional" valor={resultado.estudiante.correo_institucional} />
           </dl>
