@@ -60,6 +60,10 @@ class InscripcionController extends Controller
     // Inscribe estudiantes en el examen (seleccionados o todos los filtrados).
     public function store(Request $request, Examen $examen)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => ExamenController::SIN_PERMISO], 403);
+        }
+
         if (in_array($examen->estado_actual, ['finalizado', 'cancelado'], true)) {
             return response()->json([
                 'message' => 'No se puede inscribir estudiantes en un examen '.$examen->estado_actual.'.',
@@ -123,6 +127,10 @@ class InscripcionController extends Controller
     // desinscriben y se informan en el mensaje.
     public function quitar(Request $request, Examen $examen)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => ExamenController::SIN_PERMISO], 403);
+        }
+
         if (in_array($examen->estado_actual, ['finalizado', 'cancelado'], true)) {
             return response()->json([
                 'message' => 'No se puede modificar la inscripción de un examen '.$examen->estado_actual.'.',
@@ -194,8 +202,12 @@ class InscripcionController extends Controller
     }
 
     // Quita la inscripcion de un estudiante en el examen.
-    public function destroy(Examen $examen, Estudiante $estudiante)
+    public function destroy(Request $request, Examen $examen, Estudiante $estudiante)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => ExamenController::SIN_PERMISO], 403);
+        }
+
         if (in_array($examen->estado_actual, ['finalizado', 'cancelado'], true)) {
             return response()->json([
                 'message' => 'No se puede modificar la inscripción de un examen '.$examen->estado_actual.'.',

@@ -31,20 +31,35 @@ function nombreSemestre(nivel) {
   return `${n}${sufijo} semestre (${nivel})`;
 }
 
+// Tipos de examen (los mismos de Examen::TIPOS en el backend).
+export const TIPOS_EXAMEN = [
+  ['primer_parcial', 'Primer parcial'],
+  ['segundo_parcial', 'Segundo parcial'],
+  ['examen_final', 'Examen final'],
+  ['segunda_instancia', 'Segunda instancia'],
+  ['ingreso_primera_opcion', 'Examen de ingreso - primera opción'],
+  ['ingreso_segunda_opcion', 'Examen de ingreso - segunda opción'],
+];
+
 const FORM_INICIAL = {
+  tipo: '',
   materia_id: '',
   fecha: '',
   hora_inicio: '',
   duracion_min: '',
   ambientes: [''],
   normas: '',
+  responsables: [], // ids de docentes / administradores con quienes se comparte el examen
+  personal_control: [], // ids del personal de control de ingreso asignado al examen
 };
+
+const ROL_PERSONAL_CONTROL = 'personal de control de ingreso';
 
 // Titulo y descripcion de cada pantalla (cada accion tiene su propia pantalla del menu).
 const TEXTOS = {
-  registrar: { titulo: 'Programar examen', descripcion: 'Indica la asignatura, la fecha, la hora, la duración, los ambientes y las normas del examen.' },
+  registrar: { titulo: 'Programar examen', descripcion: 'Indica el tipo de examen, la asignatura, la fecha, la hora, la duración, los ambientes, las normas, con quién compartirlo y el personal de control de ingreso.' },
   datos: { titulo: 'Datos del examen', descripcion: 'Información registrada del examen.' },
-  editar: { titulo: 'Editar examen', descripcion: 'Selecciona el examen, modifica sus aulas, su duración o sus normas y presiona "Guardar".' },
+  editar: { titulo: 'Editar examen', descripcion: 'Selecciona el examen, modifica sus aulas, su duración, sus normas, con quién lo compartes o el personal de control y presiona "Guardar".' },
   eliminar: { titulo: 'Eliminar examen', descripcion: 'Selecciona el examen, revisa sus datos y presiona "Eliminar".' },
 };
 
@@ -55,7 +70,7 @@ const TEXTOS = {
 export default function ProgramarExamen({ modo = 'registrar' }) {
   const { id } = useParams();
   const editando = Boolean(id);
-  const { tiene } = useAuth();
+  const { tiene, usuario } = useAuth();
   const navigate = useNavigate();
   const [estadoExamen, setEstadoExamen] = useState(null);
   const [resumen, setResumen] = useState(null); // examen seleccionado (Editar / Eliminar)
@@ -66,6 +81,13 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
   const [ambientes, setAmbientes] = useState([]);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
+  // Presentacion final: cada examen pertenece a quien lo creo. Solo el, los usuarios con quienes
+  // lo compartio y los administradores lo modifican; eliminar, solo el creador o un administrador.
+  const [permisosExamen, setPermisosExamen] = useState({ gestionar: true, eliminar: true });
+  const [creador, setCreador] = useState(null);
+  const [compartidoCon, setCompartidoCon] = useState([]); // [{id, nombre_completo}]
+  const [personalAsignado, setPersonalAsignado] = useState([]); // [{id, nombre_completo}]
+  const [usuariosDisponibles, setUsuariosDisponibles] = useState([]); // listas "Compartir con"
 
   const [mensaje, setMensaje] = useMensajeFlash();
   const [form, setForm] = useState(FORM_INICIAL);
@@ -148,19 +170,26 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           .map((n) => n.descripcion)
           .join('\n');
         const datos = {
+          tipo: ex.tipo ?? '',
           materia_id: String(ex.materia_id ?? ''),
           fecha,
           hora_inicio: hora,
           duracion_min: String(ex.duracion_min ?? ''),
           ambientes: ids.length ? ids : [''],
           normas,
+          responsables: (ex.responsables ?? []).map((u) => u.id),
+          personal_control: (ex.personal_control ?? []).map((u) => u.id),
         };
         setForm(datos);
+        setCreador(ex.creador ?? null);
+        setCompartidoCon(ex.responsables ?? []);
+        setPersonalAsignado(ex.personal_control ?? []);
+        setPermisosExamen({ gestionar: ex.puede_gestionar !== false, eliminar: ex.puede_eliminar !== false });
         setFormOriginal(datos);
         setOriginal({ fecha, hora });
         setEstadoExamen(ex.estado_actual ?? ex.estado);
         setResumen({
-          titulo: ex.materia?.nombre ?? 'Examen',
+          titulo: [ex.tipo_nombre, ex.materia?.nombre ?? 'Examen'].filter(Boolean).join(' · '),
           detalle: `${fechaDMA(fecha)} ${hora} · ${ambientesDeExamen(ex)} · ${ex.estado_actual ?? ex.estado}`,
         });
       })
@@ -196,7 +225,9 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
 
   // HU-08 (criterio 12): un examen en curso o finalizado ya no se puede editar, solo eliminar.
   const cerrado = ['en curso', 'finalizado', 'cancelado'].includes(estadoExamen);
-  const soloLectura = modo === 'datos' || modo === 'eliminar' || (modo === 'editar' && cerrado);
+  // Examen de otro docente que no lo compartio con este usuario: solo se puede ver.
+  const ajeno = editando && !permisosExamen.gestionar;
+  const soloLectura = modo === 'datos' || modo === 'eliminar' || (modo === 'editar' && (cerrado || ajeno));
   // Sprint 4 (observacion 13): al editar solo se cambian las aulas, la duracion y las normas.
   const datosFijos = soloLectura || modo === 'editar';
 
@@ -204,6 +235,26 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
     api.get('/materias').then((res) => setMaterias(res.data));
     api.get('/ambientes').then((res) => setAmbientes(res.data));
   }, []);
+
+  // Docentes y administradores con quienes se puede compartir el examen.
+  useEffect(() => {
+    if (modo !== 'registrar' && modo !== 'editar') return;
+    api.get('/examenes-responsables').then((res) => setUsuariosDisponibles(res.data)).catch(() => setUsuariosDisponibles([]));
+  }, [modo]);
+
+  // campo: 'responsables' (docentes y administradores) o 'personal_control'.
+  function alternarUsuario(campo, usuarioId) {
+    setForm((f) => ({
+      ...f,
+      [campo]: f[campo].includes(usuarioId)
+        ? f[campo].filter((x) => x !== usuarioId)
+        : [...f[campo], usuarioId],
+    }));
+  }
+
+  const docentesYAdministradores = usuariosDisponibles.filter((u) => u.rol !== ROL_PERSONAL_CONTROL);
+  const personalDeControl = usuariosDisponibles.filter((u) => u.rol === ROL_PERSONAL_CONTROL);
+  const errorDe = (campo) => errores[campo] || Object.entries(errores).find(([c]) => c.startsWith(`${campo}.`))?.[1];
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -250,6 +301,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
     setGuardando(true);
 
     const payload = {
+      tipo: form.tipo,
       materia_id: form.materia_id,
       ambientes: form.ambientes.filter(Boolean).map(Number),
       fecha: form.fecha,
@@ -258,16 +310,23 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
       normas: form.normas.trim()
         ? [{ tipo: 'general', descripcion: form.normas.trim() }]
         : [],
+      responsables: form.responsables,
+      personal_control: form.personal_control,
     };
 
     try {
       if (editando) {
-        // Solo se envian los datos que se pueden modificar (aulas, duracion y normas).
-        await api.put(`/examenes/${id}`, {
+        // Solo se envian los datos que se pueden modificar (aulas, duracion, normas y con
+        // quien se comparte).
+        const { data: actualizado } = await api.put(`/examenes/${id}`, {
           ambientes: payload.ambientes,
           duracion_min: payload.duracion_min,
           normas: payload.normas,
+          responsables: payload.responsables,
+          personal_control: payload.personal_control,
         });
+        setCompartidoCon(actualizado?.responsables ?? []);
+        setPersonalAsignado(actualizado?.personal_control ?? []);
         // Vuelve a mostrar los datos (ya guardados) sin poder modificarlos.
         setFormOriginal(form);
         setOriginal({ fecha: form.fecha, hora: form.hora_inicio });
@@ -328,6 +387,17 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           onCerrar={() => setAlertaAbierta(false)}
         />
       )}
+      {editando && ajeno && modo === 'editar' && (
+        <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Este examen lo creó {creador?.nombre_completo ?? 'otro usuario'} y no está compartido contigo: solo puedes ver sus
+          datos. Pídele que te agregue en &quot;Compartir con&quot; si necesitas modificarlo.
+        </p>
+      )}
+      {editando && modo === 'eliminar' && !permisosExamen.eliminar && (
+        <p role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Solo {creador?.nombre_completo ?? 'el docente que creó el examen'} o un administrador pueden eliminar este examen.
+        </p>
+      )}
       {editando && cerrado && modo !== 'eliminar' && (
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Este examen está {estadoExamen}: ya no se puede editar, solo eliminar.
@@ -346,21 +416,30 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
               intentos de ingreso ni incidencias.
             </p>
           )}
-          {modo === 'eliminar' && bloqueoEliminar?.length === 0 && (
+          {modo === 'eliminar' && permisosExamen.eliminar && bloqueoEliminar?.length === 0 && (
             <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               Revisa los datos antes de eliminar. El examen no tiene estudiantes inscritos ni otros registros: se borrará
               definitivamente junto con sus normas y aulas asignadas.
             </p>
           )}
-          {modo === 'editar' && !cerrado && (
+          {modo === 'editar' && !cerrado && !ajeno && (
             <p className="mb-4 rounded-lg border border-kairos-200 bg-kairos-50 px-4 py-3 text-sm text-kairos-800">
-              Solo se pueden modificar las aulas (ambientes), la duración y las normas del examen. La asignatura, la fecha y la
-              hora de inicio no se modifican.
+              Solo se pueden modificar las aulas (ambientes), la duración, las normas del examen, con quién lo compartes y el personal de control de ingreso. El
+              tipo de examen, la asignatura, la fecha y la hora de inicio no se modifican.
             </p>
           )}
 
       <form onSubmit={handleSubmit} noValidate className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-6 space-y-5">
         <fieldset disabled={soloLectura} className="space-y-5">
+        <Campo label="Tipo de examen" icon={<DocIcon />} error={errores.tipo}>
+          <select className="input" value={form.tipo} disabled={datosFijos} onChange={(e) => set('tipo', e.target.value)}>
+            <option value="">{editando && !form.tipo ? 'Sin tipo (examen registrado antes del cambio)' : 'Seleccione el tipo de examen'}</option>
+            {TIPOS_EXAMEN.map(([valor, nombre]) => (
+              <option key={valor} value={valor}>{nombre}</option>
+            ))}
+          </select>
+        </Campo>
+
         <Campo label="Asignatura" icon={<BookIcon />} error={errores.materia_id}>
           <select className="input" value={form.materia_id} disabled={datosFijos} onChange={(e) => set('materia_id', e.target.value)}>
             <option value="">Seleccione una asignatura</option>
@@ -463,12 +542,61 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
             onChange={(e) => set('normas', e.target.value)}
           />
         </Campo>
+
+        {editando && (
+          <Campo label="Creado por" icon={<UsersIcon />}>
+            <p className="text-sm text-gray-700">{creador?.nombre_completo ?? 'Sin registro'}</p>
+          </Campo>
+        )}
+
+        <Campo label="Compartir con docentes y administradores (opcional)" icon={<UsersIcon />} error={errorDe('responsables')}>
+          {soloLectura ? (
+            <p className="text-sm text-gray-700">
+              {compartidoCon.length ? compartidoCon.map((u) => u.nombre_completo).join(', ') : 'No está compartido con nadie.'}
+            </p>
+          ) : (
+            <CompartirCon
+              usuarios={docentesYAdministradores}
+              seleccionados={form.responsables}
+              // Al programar, el creador es el usuario actual; al editar, quien creo el examen.
+              creadorId={editando ? creador?.id : usuario?.id}
+              onAlternar={(id) => alternarUsuario('responsables', id)}
+              placeholder="Buscar docente o administrador por nombre o correo..."
+              vacio={(n) => (n
+                ? `Compartido con ${n} usuario${n === 1 ? '' : 's'}. `
+                : 'Si no eliges a nadie, solo tú y los administradores podrán modificar el examen. ')}
+              ayuda="Quienes reciban el examen pueden editarlo e inscribir, habilitar o importar estudiantes, pero no eliminarlo."
+            />
+          )}
+        </Campo>
+
+        <Campo label="Compartir con personal de control de ingreso" icon={<ShieldIcon />} error={errorDe('personal_control')}>
+          {soloLectura ? (
+            <p className="text-sm text-gray-700">
+              {personalAsignado.length
+                ? personalAsignado.map((u) => u.nombre_completo).join(', ')
+                : 'Sin personal de control asignado (solo un administrador puede hacer el control de ingreso).'}
+            </p>
+          ) : (
+            <CompartirCon
+              usuarios={personalDeControl}
+              seleccionados={form.personal_control}
+              onAlternar={(id) => alternarUsuario('personal_control', id)}
+              placeholder="Buscar personal de control por nombre o correo..."
+              mostrarRol={false}
+              vacio={(n) => (n
+                ? `${n} persona${n === 1 ? '' : 's'} de control asignada${n === 1 ? '' : 's'}. `
+                : 'Sin personal asignado: ningún personal de control podrá hacer el control de ingreso de este examen, solo un administrador. ')}
+              ayuda="Solo el personal elegido ve este examen en Control de ingreso, Consultas e Incidencias."
+            />
+          )}
+        </Campo>
         </fieldset>
 
         <BotonesFormulario
           modo={modo}
-          puedeGuardar={!cerrado}
-          puedeEliminar={tiene('examenes.eliminar') && bloqueoEliminar?.length === 0}
+          puedeGuardar={!cerrado && !ajeno}
+          puedeEliminar={tiene('examenes.eliminar') && permisosExamen.eliminar && bloqueoEliminar?.length === 0}
           guardando={guardando}
           eliminando={cancelando}
           onCancelar={cancelar}
@@ -492,6 +620,70 @@ function Campo({ label, icon, error, children }) {
       {children}
       {error && <p className="text-xs text-red-600 mt-1">{error[0]}</p>}
     </div>
+  );
+}
+
+// Lista de docentes y administradores con quienes se comparte el examen. Quien recibe el examen
+// puede editarlo, inscribir, habilitar e importar estudiantes, pero no eliminarlo.
+function CompartirCon({ usuarios, seleccionados, creadorId, onAlternar, placeholder, vacio, ayuda, mostrarRol = true }) {
+  const [buscar, setBuscar] = useState('');
+  const texto = buscar.trim().toLowerCase();
+  const lista = usuarios
+    .filter((u) => u.id !== creadorId)
+    .filter((u) => !texto || `${u.nombre_completo} ${u.correo_electronico}`.toLowerCase().includes(texto));
+
+  return (
+    <div className="rounded-lg border border-gray-200">
+      <div className="border-b border-gray-100 p-2">
+        <input
+          type="search"
+          className="input"
+          placeholder={placeholder}
+          value={buscar}
+          onChange={(e) => setBuscar(e.target.value)}
+        />
+      </div>
+      <ul className="max-h-48 overflow-y-auto divide-y divide-gray-50">
+        {lista.length === 0 && <li className="px-3 py-2 text-sm text-gray-500">No se encontraron usuarios.</li>}
+        {lista.map((u) => (
+          <li key={u.id}>
+            <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-kairos-50">
+              <input type="checkbox" checked={seleccionados.includes(u.id)} onChange={() => onAlternar(u.id)} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-gray-800">{u.nombre_completo}</span>
+                <span className="block text-xs text-gray-500">{u.correo_electronico}</span>
+              </span>
+              {mostrarRol && (
+                <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs capitalize text-gray-600">{u.rol}</span>
+              )}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+        {vacio(seleccionados.length)}
+        {ayuda}
+      </p>
+    </div>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+function UsersIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
   );
 }
 

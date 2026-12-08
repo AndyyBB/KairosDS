@@ -13,6 +13,15 @@ trait ValidaExamen
     public function messages(): array
     {
         return [
+            'tipo.required' => 'El campo Tipo de examen es obligatorio.',
+            'tipo.in' => 'Seleccione un tipo de examen de la lista.',
+            'responsables.array' => 'Seleccione los usuarios con quienes se comparte el examen.',
+            'responsables.*.exists' => 'Solo se puede compartir el examen con docentes o administradores activos.',
+            'responsables.*.distinct' => 'Un usuario está repetido en la lista de usuarios con acceso.',
+            'personal_control.array' => 'Seleccione el personal de control de ingreso del examen.',
+            'personal_control.*.exists' => 'Solo se puede asignar personal de control de ingreso activo.',
+            'personal_control.*.distinct' => 'Una persona está repetida en la lista de personal de control de ingreso.',
+
             'materia_id.required' => 'El campo Asignatura es obligatorio.',
             'materia_id.integer' => 'El campo Asignatura es obligatorio.',
             'materia_id.exists' => 'El campo Asignatura es obligatorio.',
@@ -113,5 +122,22 @@ trait ValidaExamen
         } elseif ($ocupados->count() > 1) {
             $validator->errors()->add($clave, 'Los ambientes '.$ocupados->join(', ', ' y ').' ya están ocupados en ese horario.');
         }
+    }
+
+    // Presentacion final: el examen solo se comparte con docentes o administradores activos.
+    protected function reglaResponsable(array $roles = ['docente', 'administrador'])
+    {
+        return \Illuminate\Validation\Rule::exists('usuarios', 'id')->where(
+            fn ($q) => $q->where('activo', true)
+                ->whereNull('eliminado_en')
+                ->whereIn('rol_id', \Illuminate\Support\Facades\DB::table('roles')->whereIn('nombre', $roles)->select('id'))
+        );
+    }
+
+    // Presentacion final: personal de control de ingreso activo (lista "Compartir con personal
+    // de control de ingreso").
+    protected function reglaPersonalControl()
+    {
+        return $this->reglaResponsable([\App\Models\Examen::ROL_PERSONAL_CONTROL]);
     }
 }

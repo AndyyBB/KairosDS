@@ -49,6 +49,10 @@ class ImportacionController extends Controller
 
     public function importar(Request $request, Examen $examen)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => ExamenController::SIN_PERMISO], 403);
+        }
+
         // Solo se importan listas a examenes programados (que todavia no empezaron). Con el examen
         // en curso, finalizado o cancelado la inscripcion ya esta cerrada.
         $estado = $examen->estado_actual ?? $examen->estado;

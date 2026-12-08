@@ -13,8 +13,22 @@ class Examen extends Model
 {
     protected $table = 'examenes';
 
+    // Presentacion final: tipos de examen (codigo => nombre que se muestra).
+    // Nombre del rol del personal que hace el control de ingreso en la puerta.
+    public const ROL_PERSONAL_CONTROL = 'personal de control de ingreso';
+
+    public const TIPOS = [
+        'primer_parcial' => 'Primer parcial',
+        'segundo_parcial' => 'Segundo parcial',
+        'examen_final' => 'Examen final',
+        'segunda_instancia' => 'Segunda instancia',
+        'ingreso_primera_opcion' => 'Examen de ingreso - primera opción',
+        'ingreso_segunda_opcion' => 'Examen de ingreso - segunda opción',
+    ];
+
     protected $fillable = [
         'materia_id',
+        'tipo',
         'ambiente_id',
         'fecha',
         'hora_inicio',
@@ -28,7 +42,7 @@ class Examen extends Model
     // Se envia siempre junto al examen para que el estado mostrado coincida
     // con la fecha y hora reales (el campo `estado` guardado solo se usa para
     // distinguir los cancelados).
-    protected $appends = ['estado_actual'];
+    protected $appends = ['estado_actual', 'tipo_nombre'];
 
     // programado / en curso / finalizado segun la hora actual (La Paz);
     // cancelado se respeta tal cual.
@@ -52,6 +66,101 @@ class Examen extends Model
             }
 
             return $ahora->lt($fin) ? 'en curso' : 'finalizado';
+        });
+    }
+
+    // Nombre del tipo de examen ("Segundo parcial"); vacio si el examen no tiene tipo.
+    protected function tipoNombre(): Attribute
+    {
+        return Attribute::get(fn () => self::TIPOS[$this->tipo] ?? null);
+    }
+
+    // Presentacion final: docentes o administradores con quienes el creador compartio el examen.
+    public function responsables(): BelongsToMany
+    {
+        return $this->belongsToMany(Usuario::class, 'examen_responsable', 'examen_id', 'usuario_id')
+            ->orderBy('usuarios.nombre_completo');
+    }
+
+    // Puede editar el examen, inscribir, desinscribir, habilitar, deshabilitar e importar la
+    // lista: el creador, los usuarios con quienes se compartio y cualquier administrador.
+    public function puedeGestionar(?Usuario $usuario): bool
+    {
+        if (! $usuario) {
+            return false;
+        }
+        if ($usuario->esAdministrador() || (int) $this->creado_por === (int) $usuario->id) {
+            return true;
+        }
+
+        // En la lista de examenes la relacion ya viene cargada: se evita una consulta por examen.
+        return $this->relationLoaded('responsables')
+            ? $this->responsables->contains('id', $usuario->id)
+            : $this->responsables()->where('usuarios.id', $usuario->id)->exists();
+    }
+
+    // Presentacion final: personal de control de ingreso asignado al examen.
+    public function personalControl(): BelongsToMany
+    {
+        return $this->belongsToMany(Usuario::class, 'examen_personal_control', 'examen_id', 'usuario_id')
+            ->orderBy('usuarios.nombre_completo');
+    }
+
+    // Control de ingreso, incidencias y consultas del examen: el administrador, el personal de
+    // control asignado y quienes gestionan el examen (creador y docentes con quienes se compartio).
+    // Un examen sin personal asignado no lo controla ningun personal de control.
+    public function puedeControlar(?Usuario $usuario): bool
+    {
+        if (! $usuario) {
+            return false;
+        }
+        if ($this->puedeGestionar($usuario)) {
+            return true;
+        }
+
+        return $this->relationLoaded('personalControl')
+            ? $this->personalControl->contains('id', $usuario->id)
+            : $this->personalControl()->where('usuarios.id', $usuario->id)->exists();
+    }
+
+    // Filtro de los examenes que el usuario puede controlar (ver puedeControlar).
+    public function scopeControlablesPor($query, ?Usuario $usuario)
+    {
+        if (! $usuario) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($usuario->esAdministrador()) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($usuario) {
+            $q->where('creado_por', $usuario->id)
+                ->orWhereHas('responsables', fn ($r) => $r->where('usuarios.id', $usuario->id))
+                ->orWhereHas('personalControl', fn ($r) => $r->where('usuarios.id', $usuario->id));
+        });
+    }
+
+    // Eliminar el examen: solo el creador o un administrador (no los usuarios con quienes se compartio).
+    public function puedeEliminar(?Usuario $usuario): bool
+    {
+        return $usuario && ($usuario->esAdministrador() || (int) $this->creado_por === (int) $usuario->id);
+    }
+
+    // Filtro de los examenes que el usuario puede gestionar ("editar") o eliminar ("eliminar").
+    public function scopeGestionablesPor($query, ?Usuario $usuario, string $accion = 'editar')
+    {
+        if (! $usuario) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($usuario->esAdministrador()) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($usuario, $accion) {
+            $q->where('creado_por', $usuario->id);
+            if ($accion !== 'eliminar') {
+                $q->orWhereHas('responsables', fn ($r) => $r->where('usuarios.id', $usuario->id));
+            }
         });
     }
 

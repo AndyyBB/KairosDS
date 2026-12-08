@@ -28,6 +28,19 @@ class ControlIngresoController extends Controller
 {
     private const TZ = 'America/La_Paz';
 
+    // Presentacion final: el personal de control solo controla los examenes que le asignaron.
+    public const SIN_CONTROL = 'Este examen no está asignado a tu cuenta. Solo el personal de control de ingreso asignado al examen o un administrador pueden hacer su control de ingreso.';
+
+    // Respuesta 403 si el usuario no puede hacer el control de ingreso de este examen.
+    public static function sinPermisoControl(Request $request, ?Examen $examen)
+    {
+        if ($examen && ! $examen->puedeControlar($request->user())) {
+            return response()->json(['message' => self::SIN_CONTROL], 403);
+        }
+
+        return null;
+    }
+
     private const METODOS = [
         'codigo' => 'codigo_universitario',
         'documento' => 'documento_identidad',
@@ -41,6 +54,7 @@ class ControlIngresoController extends Controller
     {
         if ($request->boolean('con_ingresos')) {
             return Examen::with(['materia', 'ambiente', 'ambientes'])
+                ->controlablesPor($request->user())
                 ->whereHas('habilitaciones', fn ($q) => $q->whereIn(
                     'habilitaciones.id',
                     Ingreso::query()->select('habilitacion_id')
@@ -56,6 +70,8 @@ class ControlIngresoController extends Controller
         $hoy = Carbon::now(self::TZ)->toDateString();
 
         return Examen::with(['materia', 'ambiente', 'ambientes'])
+            // Solo los examenes asignados a este usuario (el administrador ve todos).
+            ->controlablesPor($request->user())
             ->whereDate('fecha', $hoy)
             ->where('estado', '!=', 'cancelado')
             ->orderBy('hora_inicio')
@@ -71,6 +87,9 @@ class ControlIngresoController extends Controller
     {
         $data = $request->validated();
         $examen = Examen::with(['materia', 'ambiente', 'ambientes'])->findOrFail($data['examen_id']);
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
         $metodo = $data['metodo'];
 
         $estudiante = $this->buscarEstudiante($metodo, $data['valor']);
@@ -215,6 +234,9 @@ class ControlIngresoController extends Controller
     {
         $data = $request->validated();
         $examen = Examen::with(['materia', 'ambiente', 'ambientes'])->findOrFail($data['examen_id']);
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
         $estudiante = Estudiante::where('activo', true)->find($data['estudiante_id']);
 
         if (! $estudiante) {
@@ -328,14 +350,22 @@ class ControlIngresoController extends Controller
     }
 
     // HU-12 (6, 7, 8): ultimos ingresos y contador "XX ingresados / XX habilitados".
-    public function ingresos(Examen $examen)
+    public function ingresos(Request $request, Examen $examen)
     {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+
         return response()->json($this->resumenIngresos($examen));
     }
 
     // HU-26 (8): intentos registrados del examen seleccionado.
-    public function intentos(Examen $examen)
+    public function intentos(Request $request, Examen $examen)
     {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+
         $intentos = IntentoIngreso::with(['estudiante', 'usuario'])
             ->where('examen_id', $examen->id)
             ->orderByDesc('fecha_hora')
@@ -390,8 +420,12 @@ class ControlIngresoController extends Controller
     ];
 
     // Intentos de ingreso indebido del examen (central de riesgos), del mas reciente al mas antiguo.
-    public function riesgos(Examen $examen)
+    public function riesgos(Request $request, Examen $examen)
     {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+
         $intentos = IntentoIngreso::with(['estudiante', 'usuario', 'incidencia.tipoIncidencia'])
             ->where('examen_id', $examen->id)
             ->orderByDesc('fecha_hora')
@@ -425,6 +459,10 @@ class ControlIngresoController extends Controller
     // Registra, en ese mismo momento, la incidencia de un intento de la central de riesgos.
     public function registrarIncidenciaRiesgo(Request $request, IntentoIngreso $intento)
     {
+        if ($sinPermiso = self::sinPermisoControl($request, Examen::find($intento->examen_id))) {
+            return $sinPermiso;
+        }
+
         // Presentacion final: si el intento es de un estudiante con una situacion excepcional
         // registrada, el tipo de la incidencia es el de esa situacion y no se puede cambiar.
         $situacion = $intento->motivo_rechazo === Riesgo::SITUACION_EXCEPCIONAL && $intento->estudiante_id

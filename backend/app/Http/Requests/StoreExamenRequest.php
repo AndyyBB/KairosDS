@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidaExamen;
+use App\Models\Examen;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -21,6 +22,12 @@ class StoreExamenRequest extends FormRequest
         $hoy = now('America/La_Paz')->toDateString();
 
         return [
+            // Presentacion final: tipo de examen y usuarios con quienes se comparte.
+            'tipo' => ['bail', 'required', Rule::in(array_keys(Examen::TIPOS))],
+            'responsables' => ['nullable', 'array'],
+            'responsables.*' => ['bail', 'integer', 'distinct', $this->reglaResponsable()],
+            'personal_control' => ['nullable', 'array'],
+            'personal_control.*' => ['bail', 'integer', 'distinct', $this->reglaPersonalControl()],
             'materia_id' => ['bail', 'required', 'integer', 'exists:materias,id'],
             'ambientes' => ['bail', 'required', 'array', 'min:1'],
             // Sprint 4 (observacion 16): un ambiente eliminado (NO ACTIVO) ya no se usa.

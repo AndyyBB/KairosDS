@@ -115,7 +115,7 @@ export default function ImportarEstudiantes() {
   // admiten la importacion; los que estan en curso se muestran pero no se pueden elegir.
   const cargarExamenes = useCallback(() => {
     api
-      .get('/examenes', { params: { per_page: 100 } })
+      .get('/examenes', { params: { per_page: 100, gestion: 'editar' } }) // solo los examenes propios o compartidos
       .then((res) => {
         const lista = (res.data.data ?? res.data).filter((ex) => !['finalizado', 'cancelado'].includes(estadoDe(ex)));
         lista.sort((a, b) => `${a.fecha} ${a.hora_inicio}`.localeCompare(`${b.fecha} ${b.hora_inicio}`));
@@ -161,7 +161,7 @@ export default function ImportarEstudiantes() {
   );
 
   const etiqueta = (ex) =>
-    `${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
+    `${ex.tipo_nombre ? `${ex.tipo_nombre} · ` : ''}${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
       ex.ambientes?.length ? ex.ambientes.map((a) => a.nombre).join(', ') : ex.ambiente?.nombre ?? ''
     }`;
 

@@ -282,13 +282,14 @@ export function SelectorExamen({ modo, seleccionado }) {
       etiqueta="Examen"
       titulo={
         modo === 'editar'
-          ? 'Selecciona el examen que quieres editar (solo los que todavía no finalizaron)'
-          : 'Selecciona el examen que quieres eliminar'
+          ? 'Selecciona el examen que quieres editar (solo los tuyos o los que compartieron contigo, y que todavía no finalizaron)'
+          : 'Selecciona el examen que quieres eliminar (solo los que tú creaste)'
       }
       placeholder="Buscar por asignatura..."
       campos={campos}
       columnas={[
         { titulo: 'Asignatura', celda: (ex) => <span className="font-medium text-gray-800">{ex.materia?.nombre}</span> },
+        { titulo: 'Tipo', celda: (ex) => ex.tipo_nombre ?? '—' },
         { titulo: 'Fecha', celda: (ex) => fechaDMA(ex.fecha), clase: 'whitespace-nowrap' },
         { titulo: 'Hora', celda: (ex) => horaHM(ex.hora_inicio) },
         { titulo: 'Ambientes', celda: (ex) => ambientesDeExamen(ex) },
@@ -308,6 +309,9 @@ export function SelectorExamen({ modo, seleccionado }) {
             per_page: POR_PAGINA,
             incluir_cancelados: modo === 'editar' ? 0 : 1,
             solo_editables: modo === 'editar' ? 1 : '',
+            // Solo los examenes que el usuario puede manejar (los suyos y los compartidos con el;
+            // para eliminar, solo los que creo). El administrador ve todos.
+            gestion: modo,
             ...filtros,
           }),
         });
@@ -316,7 +320,7 @@ export function SelectorExamen({ modo, seleccionado }) {
       seleccionado={seleccionado}
       onElegir={(ex) => navigate(`/examenes/${modo}/${ex.id}`)}
       onCambiar={() => navigate(`/examenes/${modo}`)}
-      vacio={modo === 'editar' ? 'No hay exámenes que se puedan editar.' : 'No se encontraron exámenes.'}
+      vacio={modo === 'editar' ? 'No tienes exámenes que se puedan editar.' : 'No tienes exámenes que se puedan eliminar.'}
     />
   );
 }

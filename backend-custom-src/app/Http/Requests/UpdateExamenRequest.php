@@ -31,6 +31,11 @@ class UpdateExamenRequest extends FormRequest
                 fn ($q) => $q->where('activo', true)->orWhereIn('id', $this->ambientesActuales())
             )],
             'duracion_min' => ['bail', 'sometimes', 'required', 'integer', 'between:5,300'],
+            // Presentacion final: se puede cambiar con quienes se comparte el examen.
+            'responsables' => ['sometimes', 'nullable', 'array'],
+            'responsables.*' => ['bail', 'integer', 'distinct', $this->reglaResponsable()],
+            'personal_control' => ['sometimes', 'nullable', 'array'],
+            'personal_control.*' => ['bail', 'integer', 'distinct', $this->reglaPersonalControl()],
             // Las normas generales del examen se pueden reemplazar al editar.
             'normas' => ['sometimes', 'nullable', 'array'],
             'normas.*.tipo' => ['required_with:normas', 'in:general,particular'],

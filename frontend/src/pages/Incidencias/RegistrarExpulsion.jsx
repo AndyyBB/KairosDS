@@ -97,7 +97,7 @@ export default function RegistrarExpulsion() {
             limpiarError('examen');
           }}
           error={errores.examen}
-          vacio="No hay exámenes en curso o programados para hoy."
+          vacio="No hay exámenes en curso o programados para hoy asignados a tu cuenta."
         />
 
         <div>

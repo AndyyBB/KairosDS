@@ -87,10 +87,12 @@ export default function ExamenesList() {
       />
 
       <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md overflow-x-auto">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[1040px] text-sm">
           <thead className="bg-kairos-50/80 text-kairos-800 text-left">
             <tr>
               <th className="px-4 py-2">Materia</th>
+              <th className="px-4 py-2">Tipo</th>
+              <th className="px-4 py-2">Creado por</th>
               <th className="px-4 py-2">Fecha</th>
               <th className="px-4 py-2">Hora</th>
               <th className="px-4 py-2">Duración</th>
@@ -115,6 +117,30 @@ export default function ExamenesList() {
                       </Link>
                     ) : (
                       <span className="font-medium text-gray-800">{ex.materia?.nombre}</span>
+                    )}
+                    {/* Examen de otro docente que no fue compartido con este usuario: solo se ve. */}
+                    {ex.puede_gestionar === false && (
+                      <span className="ml-2 whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-500">Solo lectura</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap">{ex.tipo_nombre ?? <span className="text-xs text-gray-400">Sin tipo</span>}</td>
+                  <td className="px-4 py-2 min-w-[150px]">
+                    {ex.creador?.nombre_completo ?? <span className="text-xs text-gray-400">—</span>}
+                    {ex.responsables?.length > 0 && (
+                      <span
+                        className="block text-xs text-gray-500"
+                        title={`Compartido con: ${ex.responsables.map((u) => u.nombre_completo).join(', ')}`}
+                      >
+                        Compartido con {ex.responsables.length} usuario{ex.responsables.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                    {ex.personal_control?.length > 0 && (
+                      <span
+                        className="block text-xs text-gray-500"
+                        title={`Personal de control: ${ex.personal_control.map((u) => u.nombre_completo).join(', ')}`}
+                      >
+                        Personal de control: {ex.personal_control.length}
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-2">{fechaDMA(ex.fecha)}</td>
@@ -146,7 +172,7 @@ export default function ExamenesList() {
                 </tr>
                 {verNormas && (
                   <tr className="bg-kairos-50/40">
-                    <td colSpan={7} className="px-4 pb-3 pt-1">
+                    <td colSpan={9} className="px-4 pb-3 pt-1">
                       <p className="text-xs font-semibold text-gray-500 mb-1">Normas del examen</p>
                       <ul className="list-disc pl-5 space-y-1 text-sm text-gray-700">
                         {normas.map((n) => (

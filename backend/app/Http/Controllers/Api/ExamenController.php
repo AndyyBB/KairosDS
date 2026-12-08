@@ -6,20 +6,37 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreExamenRequest;
 use App\Http\Requests\UpdateExamenRequest;
 use App\Models\Examen;
+use App\Models\Usuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ExamenController extends Controller
 {
+    // Cambio para la presentacion final: cada examen pertenece al docente que lo creo. Solo el,
+    // los usuarios con quienes lo compartio y los administradores pueden modificarlo.
+    public const SIN_PERMISO = 'Solo el docente que creó el examen, los usuarios con quienes lo compartió y los administradores pueden modificarlo.';
+
+    public const SIN_PERMISO_ELIMINAR = 'Solo el docente que creó el examen o un administrador pueden eliminarlo.';
+
     public function index(Request $request)
     {
-        return Examen::with([
+        $usuario = $request->user();
+
+        $pagina = Examen::with([
             'materia',
             'ambiente',
             'ambientes',
             // Normas generales del examen (las que no son de un estudiante en particular).
             'normas' => fn ($q) => $q->whereNull('estudiante_id')->orderBy('id'),
+            'creador:id,nombre_completo',
+            'responsables:usuarios.id,nombre_completo',
+            'personalControl:usuarios.id,nombre_completo',
         ])
+            // Pantallas de gestion (editar, eliminar, inscribir, habilitar, importar): solo los
+            // examenes que el usuario puede manejar. La Lista de examenes no envia "gestion" y
+            // muestra todos.
+            ->when(in_array($request->query('gestion'), ['editar', 'eliminar'], true),
+                fn ($q) => $q->gestionablesPor($usuario, $request->query('gestion')))
             ->when($request->query('fecha'), fn ($q, $v) => $q->whereDate('fecha', $v))
             ->when($request->query('materia_id'), fn ($q, $v) => $q->where('materia_id', $v))
             // Filtros (boton "Filtros"): asignatura por nombre, rango de fechas y estado.
@@ -43,6 +60,49 @@ class ExamenController extends Controller
             ->orderByDesc('fecha')
             ->orderByDesc('hora_inicio')
             ->paginate(min((int) $request->query('per_page', 20), 100));
+
+        $pagina->getCollection()->each(fn (Examen $ex) => $this->agregarPermisos($ex, $usuario));
+
+        return $pagina;
+    }
+
+    // Docentes y administradores activos con quienes se puede compartir un examen
+    // (lista "Compartir con" de Programar / Editar examen). La pantalla quita de la lista al
+    // creador del examen.
+    public function responsablesDisponibles()
+    {
+        return Usuario::query()
+            ->select('usuarios.id', 'usuarios.nombre_completo', 'usuarios.correo_electronico', 'roles.nombre as rol')
+            ->join('roles', 'roles.id', '=', 'usuarios.rol_id')
+            // Los docentes y administradores van en "Compartir con docentes y administradores";
+            // el personal de control, en "Compartir con personal de control de ingreso".
+            ->whereIn('roles.nombre', ['docente', 'administrador', Examen::ROL_PERSONAL_CONTROL])
+            ->where('usuarios.activo', true)
+            ->whereNull('usuarios.eliminado_en')
+            ->orderBy('usuarios.nombre_completo')
+            ->get();
+    }
+
+    // Marca si el usuario puede modificar / eliminar el examen (el frontend oculta los botones).
+    private function agregarPermisos(Examen $examen, ?Usuario $usuario): Examen
+    {
+        $examen->setAttribute('puede_gestionar', $examen->puedeGestionar($usuario));
+        $examen->setAttribute('puede_eliminar', $examen->puedeEliminar($usuario));
+
+        return $examen;
+    }
+
+    // Guarda una lista "Compartir con" (sin repetidos y sin el creador): 'responsables'
+    // (docentes y administradores) o 'personalControl' (personal de control de ingreso).
+    private function sincronizarResponsables(Examen $examen, array $ids, Usuario $usuario, string $relacion = 'responsables'): void
+    {
+        $ids = collect($ids)->map(fn ($id) => (int) $id)
+            ->reject(fn ($id) => $id === (int) $examen->creado_por)
+            ->unique()->values();
+
+        $examen->{$relacion}()->sync(
+            $ids->mapWithKeys(fn ($id) => [$id => ['asignado_por' => $usuario->id]])->all()
+        );
     }
 
     // HU-02: Registro de examenes (Programar examen)
@@ -51,7 +111,9 @@ class ExamenController extends Controller
         $data = $request->validated();
         $normas = $data['normas'] ?? [];
         $ambientes = array_values($data['ambientes']);
-        unset($data['normas'], $data['ambientes']);
+        $responsables = $data['responsables'] ?? [];
+        $personalControl = $data['personal_control'] ?? [];
+        unset($data['normas'], $data['ambientes'], $data['responsables'], $data['personal_control']);
 
         // Sprint 4 (observaciones 2 y 8): no se registra un examen duplicado. Si ya existe un
         // examen de la misma asignatura el mismo dia en un horario que se cruza, se avisa y se
@@ -60,7 +122,7 @@ class ExamenController extends Controller
             return $this->respuestaDuplicado($duplicado, $request);
         }
 
-        $examen = DB::transaction(function () use ($data, $normas, $ambientes, $request) {
+        $examen = DB::transaction(function () use ($data, $normas, $ambientes, $responsables, $personalControl, $request) {
             // El primer ambiente queda como principal (columna ambiente_id).
             $examen = Examen::create([
                 ...$data,
@@ -73,10 +135,15 @@ class ExamenController extends Controller
                 $examen->normas()->create($norma);
             }
 
+            $this->sincronizarResponsables($examen, $responsables, $request->user());
+            $this->sincronizarResponsables($examen, $personalControl, $request->user(), 'personalControl');
+
             return $examen;
         });
 
-        return response()->json($examen->load(['materia', 'ambiente', 'ambientes', 'normas']), 201);
+        $examen->load(['materia', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+
+        return response()->json($this->agregarPermisos($examen, $request->user()), 201);
     }
 
     // Sprint 4: aviso anticipado en "Programar examen". Mientras se llenan la asignatura, la
@@ -98,15 +165,25 @@ class ExamenController extends Controller
         ]);
     }
 
-    public function show(Examen $examen)
+    public function show(Request $request, Examen $examen)
     {
-        return $examen->load(['materia', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante']);
+        $examen->load([
+            'materia', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante',
+            'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo,correo_electronico',
+            'personalControl:usuarios.id,nombre_completo,correo_electronico',
+        ]);
+
+        return $this->agregarPermisos($examen, $request->user());
     }
 
     // HU-08: Edicion de examenes (Sprint 4, observacion 13): solo ambientes, duracion y
     // normas. Un examen en curso, finalizado o cancelado ya no se edita (criterio 12).
     public function update(UpdateExamenRequest $request, Examen $examen)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => self::SIN_PERMISO], 403);
+        }
+
         if (in_array($examen->estado_actual ?? $examen->estado, ['en curso', 'finalizado', 'cancelado'], true)) {
             return response()->json([
                 'message' => 'Este examen está '.($examen->estado_actual ?? $examen->estado).': ya no se puede editar, solo eliminar.',
@@ -117,9 +194,14 @@ class ExamenController extends Controller
         $ambientes = isset($data['ambientes']) ? array_values($data['ambientes']) : null;
         $tieneNormas = array_key_exists('normas', $data);
         $normas = $data['normas'] ?? [];
-        unset($data['ambientes'], $data['normas']);
+        $tieneResponsables = array_key_exists('responsables', $data);
+        $responsables = $data['responsables'] ?? [];
+        $tienePersonal = array_key_exists('personal_control', $data);
+        $personalControl = $data['personal_control'] ?? [];
+        unset($data['ambientes'], $data['normas'], $data['responsables'], $data['personal_control']);
+        $usuario = $request->user();
 
-        DB::transaction(function () use ($examen, $data, $ambientes, $tieneNormas, $normas) {
+        DB::transaction(function () use ($examen, $data, $ambientes, $tieneNormas, $normas, $tieneResponsables, $responsables, $tienePersonal, $personalControl, $usuario) {
             if ($ambientes) {
                 $data['ambiente_id'] = $ambientes[0];
             }
@@ -138,17 +220,30 @@ class ExamenController extends Controller
                     $examen->normas()->create($norma);
                 }
             }
+
+            if ($tieneResponsables) {
+                $this->sincronizarResponsables($examen, $responsables, $usuario);
+            }
+            if ($tienePersonal) {
+                $this->sincronizarResponsables($examen, $personalControl, $usuario, 'personalControl');
+            }
         });
 
-        return $examen->load(['materia', 'ambiente', 'ambientes', 'normas']);
+        $examen->load(['materia', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+
+        return $this->agregarPermisos($examen, $usuario);
     }
 
     // HU-09: Eliminacion de examenes (Sprint 4, observacion 14 de la licenciada).
     // Un examen solo se puede eliminar si NO tiene registros asociados: estudiantes inscritos,
     // habilitaciones, ingresos, intentos de ingreso, expulsiones ni incidencias. Si no tiene
     // ninguno, se elimina aunque su fecha ya haya pasado (se borran sus normas y aulas).
-    public function destroy(Examen $examen)
+    public function destroy(Request $request, Examen $examen)
     {
+        if (! $examen->puedeEliminar($request->user())) {
+            return response()->json(['message' => self::SIN_PERMISO_ELIMINAR], 403);
+        }
+
         $registros = $this->registrosDelExamen($examen);
         if ($registros) {
             return response()->json([
@@ -166,8 +261,12 @@ class ExamenController extends Controller
     }
 
     // Sprint 4: indica si el examen se puede eliminar (pantalla "Eliminar examen").
-    public function eliminable(Examen $examen)
+    public function eliminable(Request $request, Examen $examen)
     {
+        if (! $examen->puedeEliminar($request->user())) {
+            return response()->json(['eliminable' => false, 'registros' => [], 'message' => self::SIN_PERMISO_ELIMINAR], 403);
+        }
+
         $registros = $this->registrosDelExamen($examen);
 
         return response()->json(['eliminable' => ! $registros, 'registros' => $registros]);
@@ -245,7 +344,8 @@ class ExamenController extends Controller
             'estado' => $estado,
             // Se puede ir a editarlo si el usuario tiene el permiso y el examen no termino.
             'editable' => ! in_array($estado, ['finalizado', 'cancelado'], true)
-                && in_array('examenes.editar', $request->user()?->permisosDeSesion() ?? [], true),
+                && in_array('examenes.editar', $request->user()?->permisosDeSesion() ?? [], true)
+                && $ex->puedeGestionar($request->user()),
         ];
     }
 

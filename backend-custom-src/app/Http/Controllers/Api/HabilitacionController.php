@@ -43,6 +43,10 @@ class HabilitacionController extends Controller
     // HU-04: Asociacion de estudiantes habilitados a un examen
     public function store(StoreHabilitacionRequest $request, Examen $examen)
     {
+        if (! $examen->puedeGestionar($request->user())) {
+            return response()->json(['message' => ExamenController::SIN_PERMISO], 403);
+        }
+
         $data = $request->validated();
 
         // Un examen ya finalizado o cancelado no admite nuevas habilitaciones.

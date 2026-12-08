@@ -385,7 +385,10 @@ export default function ControlIngreso() {
         {errores.examen && <p className="text-red-500 text-xs mt-1">{errores.examen}</p>}
         {errorExamenes && <p className="text-red-500 text-xs mt-1">{errorExamenes}</p>}
         {!cargandoExamenes && examenes.length === 0 && (
-          <p className="text-xs text-gray-400 mt-2">No hay exámenes programados para hoy.</p>
+          <p className="text-xs text-gray-400 mt-2">
+            No tienes exámenes asignados para hoy. Solo aparecen los exámenes en los que el docente te agregó en
+            &quot;Compartir con personal de control de ingreso&quot;.
+          </p>
         )}
       </div>
 

@@ -28,6 +28,11 @@ class ConsultaController extends Controller
                 ->orderByDesc('fecha')->orderByDesc('hora_inicio')->limit(200)
             : Formato::examenesActivos();
 
+        // Presentacion final: el personal de control solo ve los examenes que le asignaron.
+        if (self::soloAsignados($request->user())) {
+            $consulta->controlablesPor($request->user());
+        }
+
         return $consulta->get()->map(fn (Examen $e) => Formato::examen($e))->values();
     }
 
@@ -49,6 +54,9 @@ class ConsultaController extends Controller
         }
 
         $examen = Examen::with(['materia', 'ambiente', 'ambientes'])->findOrFail($data['examen_id']);
+        if ($sinAcceso = self::sinAcceso($request, $examen)) {
+            return $sinAcceso;
+        }
         $base = [
             'estudiante' => BuscarEstudiante::datos($estudiante),
             'examen' => Formato::examen($examen),
@@ -88,6 +96,9 @@ class ConsultaController extends Controller
     {
         if (! self::puedeVerIngresados($request->user())) {
             return response()->json(['message' => 'No tiene permisos para realizar esta acción.'], 403);
+        }
+        if ($sinAcceso = self::sinAcceso($request, $examen)) {
+            return $sinAcceso;
         }
 
         $habilitaciones = Habilitacion::with(['estudiante.carreras', 'estudiante.carrera'])
@@ -146,6 +157,22 @@ class ConsultaController extends Controller
     }
 
     // HU-18 (14): Administrador, Docente o roles con permiso sobre Control de ingreso.
+    // El administrador y los docentes consultan todos los examenes; los demas roles (personal de
+    // control de ingreso), solo los examenes que les asignaron.
+    public static function soloAsignados($usuario): bool
+    {
+        return ! in_array($usuario?->rol?->nombre, ['administrador', 'docente'], true);
+    }
+
+    private static function sinAcceso(Request $request, Examen $examen)
+    {
+        if (self::soloAsignados($request->user()) && ! $examen->puedeControlar($request->user())) {
+            return response()->json(['message' => ControlIngresoController::SIN_CONTROL], 403);
+        }
+
+        return null;
+    }
+
     public static function puedeVerIngresados($usuario): bool
     {
         if (! $usuario) {

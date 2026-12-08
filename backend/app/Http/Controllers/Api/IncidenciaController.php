@@ -53,6 +53,10 @@ class IncidenciaController extends Controller
             'valor' => ['required', 'string', 'max:30'],
         ], [...self::MSG_EXAMEN, 'valor.required' => self::MSG_VALOR]);
 
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, Examen::find($data['examen_id']))) {
+            return $sinPermiso;
+        }
+
         $estudiante = BuscarEstudiante::por($data['valor']);
         if (! $estudiante) {
             return response()->json(['message' => 'Estudiante no encontrado.'], 404);
@@ -91,6 +95,10 @@ class IncidenciaController extends Controller
             'motivo.required' => 'El campo Motivo de la expulsión es obligatorio.',
             'motivo.max' => 'El campo Motivo de la expulsión tiene un límite de 300 caracteres.',
         ]);
+
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, Examen::find($data['examen_id']))) {
+            return $sinPermiso;
+        }
 
         $ingreso = Ingreso::with(['habilitacion', 'expulsion'])->findOrFail($data['ingreso_id']);
         if ((int) $ingreso->habilitacion?->examen_id !== (int) $data['examen_id']) {
@@ -175,6 +183,10 @@ class IncidenciaController extends Controller
             'examen_id' => ['nullable', 'integer', 'exists:examenes,id'],
         ], ['valor.required' => self::MSG_VALOR]);
 
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, empty($data['examen_id']) ? null : Examen::find($data['examen_id']))) {
+            return $sinPermiso;
+        }
+
         $estudiante = BuscarEstudiante::por($data['valor']);
         if (! $estudiante) {
             return response()->json(['message' => 'Estudiante no encontrado.'], 404);
@@ -209,6 +221,10 @@ class IncidenciaController extends Controller
             'descripcion.required' => 'El campo Descripción es obligatorio.',
             'descripcion.max' => 'El campo Descripción tiene un límite de 500 caracteres.',
         ]);
+
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, Examen::find($data['examen_id']))) {
+            return $sinPermiso;
+        }
 
         $tipo = TipoIncidencia::findOrFail($data['tipo_incidencia_id']);
         $cambioAmbiente = $tipo->codigo === 'CAMBIO_AMBIENTE';

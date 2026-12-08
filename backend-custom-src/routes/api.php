@@ -40,8 +40,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // HU-17: cada accion de un modulo exige el permiso "<modulo>.<accion>" del rol
     // (ver = listar/consultar, registrar = crear, editar = modificar, eliminar = borrar/cancelar).
-    $recurso = function (string $uri, string $controller, string $modulo, string $parametro) {
-        Route::get($uri, [$controller, 'index'])->middleware("permiso:$modulo.ver");
+    // $verTambien: otros permisos que tambien pueden consultar la lista (por ejemplo, quien
+    // programa un examen necesita ver los ambientes para elegir el aula).
+    $recurso = function (string $uri, string $controller, string $modulo, string $parametro, string $verTambien = '') {
+        Route::get($uri, [$controller, 'index'])->middleware("permiso:$modulo.ver".($verTambien ? ",$verTambien" : ''));
         Route::post($uri, [$controller, 'store'])->middleware("permiso:$modulo.registrar");
         Route::get("$uri/{{$parametro}}", [$controller, 'show'])->middleware("permiso:$modulo.ver");
         Route::match(['put', 'patch'], "$uri/{{$parametro}}", [$controller, 'update'])->middleware("permiso:$modulo.editar");
@@ -54,12 +56,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // HU-03, HU-30, HU-31
     Route::get('/ambientes/{ambiente}/eliminable', [AmbienteController::class, 'eliminable'])->middleware('permiso:ambientes.eliminar');
-    $recurso('ambientes', AmbienteController::class, 'ambientes', 'ambiente');
+    // Presentacion final: el docente (que no administra ambientes) tambien necesita la lista de
+    // ambientes para elegir el aula al programar o editar su examen.
+    $recurso('ambientes', AmbienteController::class, 'ambientes', 'ambiente', 'examenes.registrar,examenes.editar');
 
     // HU-02, HU-08, HU-09
     // Sprint 4: aviso de examen duplicado en "Programar examen" (antes de guardar).
     Route::get('/examenes-duplicado', [ExamenController::class, 'duplicado'])->middleware('permiso:examenes.registrar');
     // Sprint 4: indica si el examen se puede eliminar (sin inscritos, ingresos ni incidencias).
+    // Presentacion final: docentes y administradores con quienes se puede compartir un examen.
+    Route::get('/examenes-responsables', [ExamenController::class, 'responsablesDisponibles'])->middleware('permiso:examenes.registrar,examenes.editar');
     Route::get('/examenes/{examen}/eliminable', [ExamenController::class, 'eliminable'])->middleware('permiso:examenes.eliminar');
     $recurso('examenes', ExamenController::class, 'examenes', 'examen');
 
