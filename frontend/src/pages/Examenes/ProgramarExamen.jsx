@@ -31,6 +31,19 @@ function nombreSemestre(nivel) {
   return `${n}${sufijo} semestre (${nivel})`;
 }
 
+// "Edificio de aulas 690-693, FCyT - Campus Central UMSS" -> "Edificio de aulas 690-693".
+// Orden natural: Aula 608, Aula 608A, Aula 609...
+function agruparAmbientes(lista) {
+  const grupos = {};
+  [...lista]
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
+    .forEach((a) => {
+      const grupo = (a.ubicacion || 'Otros ambientes').split(',')[0].trim() || 'Otros ambientes';
+      (grupos[grupo] ||= []).push(a);
+    });
+  return Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true }));
+}
+
 // Tipos de examen (los mismos de Examen::TIPOS en el backend).
 export const TIPOS_EXAMEN = [
   ['primer_parcial', 'Primer parcial'],
@@ -43,6 +56,7 @@ export const TIPOS_EXAMEN = [
 
 const FORM_INICIAL = {
   tipo: '',
+  carrera_id: '',
   materia_id: '',
   fecha: '',
   hora_inicio: '',
@@ -57,14 +71,14 @@ const ROL_PERSONAL_CONTROL = 'personal de control de ingreso';
 
 // Titulo y descripcion de cada pantalla (cada accion tiene su propia pantalla del menu).
 const TEXTOS = {
-  registrar: { titulo: 'Programar examen', descripcion: 'Indica el tipo de examen, la asignatura, la fecha, la hora, la duración, los ambientes, las normas, con quién compartirlo y el personal de control de ingreso.' },
+  registrar: { titulo: 'Programar examen', descripcion: 'Indica el tipo de examen, la carrera, la materia, la fecha, la hora, la duración, los ambientes, las normas, con quién compartirlo y el personal de control de ingreso.' },
   datos: { titulo: 'Datos del examen', descripcion: 'Información registrada del examen.' },
   editar: { titulo: 'Editar examen', descripcion: 'Selecciona el examen, modifica sus aulas, su duración, sus normas, con quién lo compartes o el personal de control y presiona "Guardar".' },
   eliminar: { titulo: 'Eliminar examen', descripcion: 'Selecciona el examen, revisa sus datos y presiona "Eliminar".' },
 };
 
 // HU-02 Programar examen, HU-08 Editar examen y HU-09 Eliminar examen: cada accion es una
-// pantalla independiente del menu Examenes. Campos: Asignatura, Fecha, Hora de inicio,
+// pantalla independiente del menu Examenes. Campos: Carrera, Materia, Fecha, Hora de inicio,
 // Duracion, Ambientes y Normas del examen. "Datos del examen" se abre desde la Lista de
 // examenes (clic en la asignatura) y solo muestra los datos.
 export default function ProgramarExamen({ modo = 'registrar' }) {
@@ -78,6 +92,9 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
   const [error, setError] = useState('');
   const [cancelando, setCancelando] = useState(false);
   const [materias, setMaterias] = useState([]);
+  const [carreras, setCarreras] = useState([]);
+  // Materia del examen abierto (puede estar desactivada y no venir en la lista).
+  const [materiaExamen, setMateriaExamen] = useState(null);
   const [ambientes, setAmbientes] = useState([]);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
@@ -171,6 +188,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           .join('\n');
         const datos = {
           tipo: ex.tipo ?? '',
+          carrera_id: String(ex.carrera_id ?? ex.materia?.carrera_id ?? ''),
           materia_id: String(ex.materia_id ?? ''),
           fecha,
           hora_inicio: hora,
@@ -181,6 +199,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           personal_control: (ex.personal_control ?? []).map((u) => u.id),
         };
         setForm(datos);
+        setMateriaExamen(ex.materia ?? null);
         setCreador(ex.creador ?? null);
         setCompartidoCon(ex.responsables ?? []);
         setPersonalAsignado(ex.personal_control ?? []);
@@ -232,7 +251,9 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
   const datosFijos = soloLectura || modo === 'editar';
 
   useEffect(() => {
-    api.get('/materias').then((res) => setMaterias(res.data));
+    // Cada materia trae las carreras en cuyo plan está y su semestre en cada una.
+    api.get('/materias', { params: { con_carreras: 1 } }).then((res) => setMaterias(res.data));
+    api.get('/carreras').then((res) => setCarreras(res.data)).catch(() => setCarreras([]));
     api.get('/ambientes').then((res) => setAmbientes(res.data));
   }, []);
 
@@ -259,6 +280,35 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
   }
+
+  // Al cambiar de carrera se limpia la materia si no es de esa carrera.
+  function cambiarCarrera(valor) {
+    setForm((f) => {
+      const sigue = materias.some(
+        (m) => String(m.id) === f.materia_id && m.carreras?.some((c) => String(c.id) === valor)
+      );
+      return { ...f, carrera_id: valor, materia_id: sigue ? f.materia_id : '' };
+    });
+  }
+
+  // Materias del plan de la carrera elegida, agrupadas por semestre de esa carrera.
+  const semestreEn = (m) => m.carreras?.find((c) => String(c.id) === form.carrera_id)?.pivot?.nivel ?? m.nivel;
+  const materiasDeCarrera = materias
+    .filter((m) => m.carreras?.some((c) => String(c.id) === form.carrera_id))
+    .concat(
+      materiaExamen && form.carrera_id && !materias.some((m) => m.id === materiaExamen.id && m.carreras?.some((c) => String(c.id) === form.carrera_id))
+        ? [{ ...materiaExamen, nivel: null }]
+        : []
+    )
+    .sort((a, b) => (semestreEn(a) || 'Z').localeCompare(semestreEn(b) || 'Z') || a.nombre.localeCompare(b.nombre));
+  const gruposDeMaterias = Object.entries(
+    materiasDeCarrera.reduce((grupos, m) => {
+      (grupos[nombreSemestre(semestreEn(m))] ||= []).push(m);
+      return grupos;
+    }, {})
+  );
+  // Carreras activas; al ver un examen también la suya aunque se haya desactivado.
+  const carrerasDisponibles = carreras.filter((c) => c.activo !== false || String(c.id) === form.carrera_id);
 
   // Un examen puede tomarse en varios ambientes (mismo patrón que las carreras del estudiante).
   function cambiarAmbiente(indice, valor) {
@@ -302,6 +352,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
 
     const payload = {
       tipo: form.tipo,
+      carrera_id: form.carrera_id,
       materia_id: form.materia_id,
       ambientes: form.ambientes.filter(Boolean).map(Number),
       fecha: form.fecha,
@@ -372,7 +423,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
       {modo === 'registrar' && duplicado && !alertaAbierta && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          <span>Ya existe un examen de esta asignatura en ese horario.</span>
+          <span>Ya existe un examen de esta materia en ese horario.</span>
           <button type="button" onClick={() => setAlertaAbierta(true)} className="font-medium underline hover:text-amber-700">
             Ver aviso
           </button>
@@ -425,7 +476,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           {modo === 'editar' && !cerrado && !ajeno && (
             <p className="mb-4 rounded-lg border border-kairos-200 bg-kairos-50 px-4 py-3 text-sm text-kairos-800">
               Solo se pueden modificar las aulas (ambientes), la duración, las normas del examen, con quién lo compartes y el personal de control de ingreso. El
-              tipo de examen, la asignatura, la fecha y la hora de inicio no se modifican.
+              tipo de examen, la carrera, la materia, la fecha y la hora de inicio no se modifican.
             </p>
           )}
 
@@ -440,20 +491,25 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           </select>
         </Campo>
 
-        <Campo label="Asignatura" icon={<BookIcon />} error={errores.materia_id}>
-          <select className="input" value={form.materia_id} disabled={datosFijos} onChange={(e) => set('materia_id', e.target.value)}>
-            <option value="">Seleccione una asignatura</option>
-            {/* Ing. de Sistemas por semestre (A = 1er semestre); las demás carreras al final */}
-            {Object.entries(
-              materias.reduce((grupos, m) => {
-                const clave = m.carrera?.codigo === 'SIS'
-                  ? `Ing. de Sistemas · ${nombreSemestre(m.nivel)}`
-                  : m.carrera?.nombre || 'Otras materias';
-                (grupos[clave] ||= []).push(m);
-                return grupos;
-              }, {})
-            ).map(([grupo, lista]) => (
-              <optgroup key={grupo} label={grupo}>
+        <Campo label="Carrera" icon={<CapIcon />} error={errores.carrera_id}>
+          <select className="input" value={form.carrera_id} disabled={datosFijos} onChange={(e) => cambiarCarrera(e.target.value)}>
+            <option value="">Seleccione una carrera</option>
+            {carrerasDisponibles.map((c) => (
+              <option key={c.id} value={c.id}>{c.nombre}</option>
+            ))}
+          </select>
+        </Campo>
+
+        <Campo label="Materia" icon={<BookIcon />} error={errores.materia_id}>
+          <select
+            className="input"
+            value={form.materia_id}
+            disabled={datosFijos || !form.carrera_id}
+            onChange={(e) => set('materia_id', e.target.value)}
+          >
+            <option value="">{form.carrera_id ? 'Seleccione una materia' : 'Primero seleccione la carrera'}</option>
+            {gruposDeMaterias.map(([semestre, lista]) => (
+              <optgroup key={semestre} label={semestre}>
                 {lista.map((m) => (
                   <option key={m.id} value={m.id}>{m.sigla} - {m.nombre}</option>
                 ))}
@@ -501,11 +557,16 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
                   onChange={(e) => cambiarAmbiente(indice, e.target.value)}
                 >
                   <option value="">Seleccione un ambiente</option>
-                  {ambientes
-                    .filter((a) => String(a.id) === seleccionado || !form.ambientes.includes(String(a.id)))
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>{a.nombre} (cap. {a.capacidad_maxima})</option>
-                    ))}
+                  {/* Agrupados por edificio o departamento (primera parte de la ubicación) */}
+                  {agruparAmbientes(
+                    ambientes.filter((a) => String(a.id) === seleccionado || !form.ambientes.includes(String(a.id)))
+                  ).map(([grupo, lista]) => (
+                    <optgroup key={grupo} label={grupo}>
+                      {lista.map((a) => (
+                        <option key={a.id} value={a.id}>{a.nombre} (cap. {a.capacidad_maxima})</option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
                 {form.ambientes.length > 1 && !soloLectura && (
                   <button
@@ -715,6 +776,15 @@ function BookIcon() {
   );
 }
 
+function CapIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M22 10 12 5 2 10l10 5 10-5z" />
+      <path d="M6 12v5c3 2 9 2 12 0v-5" />
+    </svg>
+  );
+}
+
 function PinIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -761,7 +831,7 @@ function AlertaDuplicado({ duplicado, puedeVer, onEditar, onVer, onCerrar }) {
           </span>
           <div className="min-w-0">
             <h2 id="titulo-duplicado" className="text-lg font-semibold text-gray-800">
-              Ya existe un examen de esta asignatura en ese horario
+              Ya existe un examen de esta materia en ese horario
             </h2>
             <p className="mt-1 text-sm text-gray-600">
               No se puede registrar otro examen igual. Si necesitas más aulas o cambiar sus datos, edita ese examen.
@@ -770,7 +840,7 @@ function AlertaDuplicado({ duplicado, puedeVer, onEditar, onVer, onCerrar }) {
         </div>
 
         <dl className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 space-y-1">
-          <div className="flex gap-2"><dt className="font-medium w-24 shrink-0">Asignatura</dt><dd>{duplicado.asignatura}</dd></div>
+          <div className="flex gap-2"><dt className="font-medium w-24 shrink-0">Materia</dt><dd>{duplicado.asignatura}</dd></div>
           <div className="flex gap-2"><dt className="font-medium w-24 shrink-0">Fecha</dt><dd>{duplicado.fecha}</dd></div>
           <div className="flex gap-2">
             <dt className="font-medium w-24 shrink-0">Hora</dt>

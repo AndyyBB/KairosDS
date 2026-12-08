@@ -11,9 +11,23 @@ class MateriaController extends Controller
     public function index(Request $request)
     {
         // Por defecto solo las materias activas; ?todas=1 incluye las desactivadas.
+        // ?carrera_id= devuelve el plan de esa carrera (materias compartidas incluidas) con su
+        // semestre en esa carrera. ?con_carreras=1 agrega las carreras de cada materia, para que
+        // "Programar examen" filtre por carrera sin volver a consultar.
+        if ($carreraId = $request->query('carrera_id')) {
+            return Materia::with('carrera')
+                ->join('carrera_materia as cm', 'cm.materia_id', '=', 'materias.id')
+                ->where('cm.carrera_id', $carreraId)
+                ->when(! $request->boolean('todas'), fn ($q) => $q->where('materias.activo', true))
+                ->select('materias.*', 'cm.nivel as nivel')
+                ->orderByRaw('cm.nivel IS NULL, cm.nivel')
+                ->orderBy('materias.nombre')
+                ->get();
+        }
+
         return Materia::with('carrera')
+            ->when($request->boolean('con_carreras'), fn ($q) => $q->with('carreras:id,codigo,nombre'))
             ->when(! $request->boolean('todas'), fn ($q) => $q->where('activo', true))
-            ->when($request->query('carrera_id'), fn ($q, $v) => $q->where('carrera_id', $v))
             // Primero Ing. de Sistemas, luego las demas carreras.
             ->orderByRaw("carrera_id <> (SELECT id FROM carreras WHERE codigo = 'SIS' LIMIT 1)")
             ->orderBy('carrera_id')
@@ -30,7 +44,10 @@ class MateriaController extends Controller
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
         ]);
 
-        return response()->json(Materia::create($data), 201);
+        $materia = Materia::create($data);
+        $materia->carreras()->syncWithoutDetaching([$materia->carrera_id => ['nivel' => $materia->nivel]]);
+
+        return response()->json($materia, 201);
     }
 
     public function show(Materia $materia)

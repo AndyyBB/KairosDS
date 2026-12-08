@@ -28,7 +28,11 @@ class StoreExamenRequest extends FormRequest
             'responsables.*' => ['bail', 'integer', 'distinct', $this->reglaResponsable()],
             'personal_control' => ['nullable', 'array'],
             'personal_control.*' => ['bail', 'integer', 'distinct', $this->reglaPersonalControl()],
-            'materia_id' => ['bail', 'required', 'integer', 'exists:materias,id'],
+            // Primero la carrera y luego una materia de su plan de estudios.
+            'carrera_id' => ['bail', 'required', 'integer', Rule::exists('carreras', 'id')->where('activo', true)],
+            'materia_id' => ['bail', 'required', 'integer', $this->filled('carrera_id')
+                ? Rule::exists('carrera_materia', 'materia_id')->where('carrera_id', (int) $this->input('carrera_id'))
+                : Rule::exists('materias', 'id')],
             'ambientes' => ['bail', 'required', 'array', 'min:1'],
             // Sprint 4 (observacion 16): un ambiente eliminado (NO ACTIVO) ya no se usa.
             'ambientes.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('ambientes', 'id')->where('activo', true)],

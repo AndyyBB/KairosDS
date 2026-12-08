@@ -28,6 +28,7 @@ class Examen extends Model
 
     protected $fillable = [
         'materia_id',
+        'carrera_id',
         'tipo',
         'ambiente_id',
         'fecha',
@@ -167,6 +168,12 @@ class Examen extends Model
     public function materia(): BelongsTo
     {
         return $this->belongsTo(Materia::class, 'materia_id');
+    }
+
+    // Carrera para la que se programo el examen (una materia puede estar en varias).
+    public function carrera(): BelongsTo
+    {
+        return $this->belongsTo(Carrera::class, 'carrera_id');
     }
 
     public function ambiente(): BelongsTo

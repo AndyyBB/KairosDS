@@ -285,10 +285,10 @@ export function SelectorExamen({ modo, seleccionado }) {
           ? 'Selecciona el examen que quieres editar (solo los tuyos o los que compartieron contigo, y que todavía no finalizaron)'
           : 'Selecciona el examen que quieres eliminar (solo los que tú creaste)'
       }
-      placeholder="Buscar por asignatura..."
+      placeholder="Buscar por materia..."
       campos={campos}
       columnas={[
-        { titulo: 'Asignatura', celda: (ex) => <span className="font-medium text-gray-800">{ex.materia?.nombre}</span> },
+        { titulo: 'Materia', celda: (ex) => <span className="font-medium text-gray-800">{ex.materia?.nombre}</span> },
         { titulo: 'Tipo', celda: (ex) => ex.tipo_nombre ?? '—' },
         { titulo: 'Fecha', celda: (ex) => fechaDMA(ex.fecha), clase: 'whitespace-nowrap' },
         { titulo: 'Hora', celda: (ex) => horaHM(ex.hora_inicio) },

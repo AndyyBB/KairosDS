@@ -133,7 +133,7 @@ class Historial
                 'nombre' => 'Nombre', 'capacidad_maxima' => 'Capacidad', 'ubicacion' => 'Ubicación', 'activo' => 'Activo',
             ]],
             $m instanceof Examen => ['Exámenes', 'Examen '.self::examen($m), [
-                'materia_id' => 'Asignatura', 'fecha' => 'Fecha', 'hora_inicio' => 'Hora de inicio',
+                'materia_id' => 'Materia', 'carrera_id' => 'Carrera', 'fecha' => 'Fecha', 'hora_inicio' => 'Hora de inicio',
                 'duracion_min' => 'Duración (min)', 'ambiente_id' => 'Ambiente', 'estado' => 'Estado',
             ]],
             $m instanceof Usuario => ['Usuarios', "Usuario {$m->nombre_completo}", [

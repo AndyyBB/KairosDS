@@ -24,6 +24,7 @@ class ExamenController extends Controller
 
         $pagina = Examen::with([
             'materia',
+            'carrera',
             'ambiente',
             'ambientes',
             // Normas generales del examen (las que no son de un estudiante en particular).
@@ -39,6 +40,7 @@ class ExamenController extends Controller
                 fn ($q) => $q->gestionablesPor($usuario, $request->query('gestion')))
             ->when($request->query('fecha'), fn ($q, $v) => $q->whereDate('fecha', $v))
             ->when($request->query('materia_id'), fn ($q, $v) => $q->where('materia_id', $v))
+            ->when($request->query('carrera_id'), fn ($q, $v) => $q->where('carrera_id', $v))
             // Filtros (boton "Filtros"): asignatura por nombre, rango de fechas y estado.
             ->when($request->query('buscar'), fn ($q, $v) => $q->whereHas(
                 'materia',
@@ -141,7 +143,7 @@ class ExamenController extends Controller
             return $examen;
         });
 
-        $examen->load(['materia', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+        $examen->load(['materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
 
         return response()->json($this->agregarPermisos($examen, $request->user()), 201);
     }
@@ -168,7 +170,7 @@ class ExamenController extends Controller
     public function show(Request $request, Examen $examen)
     {
         $examen->load([
-            'materia', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante',
+            'materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante',
             'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo,correo_electronico',
             'personalControl:usuarios.id,nombre_completo,correo_electronico',
         ]);
@@ -229,7 +231,7 @@ class ExamenController extends Controller
             }
         });
 
-        $examen->load(['materia', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+        $examen->load(['materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
 
         return $this->agregarPermisos($examen, $usuario);
     }

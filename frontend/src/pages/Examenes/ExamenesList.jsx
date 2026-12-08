@@ -19,7 +19,7 @@ const ESTADO_STYLES = {
   cancelado: 'bg-red-50 text-red-600',
 };
 
-// Lista de examenes: al hacer clic en la asignatura se abre "Datos de ..." solo para ver.
+// Lista de examenes: al hacer clic en la materia se abre "Datos de ..." solo para ver.
 // Editar y Eliminar son pantallas independientes del menu.
 export default function ExamenesList() {
   const { tiene } = useAuth();
@@ -65,7 +65,7 @@ export default function ExamenesList() {
         titulo="Lista de exámenes"
         descripcion={
           puedeVerDatos
-            ? 'Haz clic en la asignatura de un examen para ver sus datos.'
+            ? 'Haz clic en la materia de un examen para ver sus datos.'
             : 'Exámenes programados.'
         }
       />
@@ -77,7 +77,7 @@ export default function ExamenesList() {
         valor={buscar}
         onCambiar={setBuscar}
         onBuscar={() => cargar(1)}
-        placeholder="Buscar por asignatura..."
+        placeholder="Buscar por materia..."
         campos={camposFiltro}
         filtros={filtros}
         onFiltrar={(f) => {

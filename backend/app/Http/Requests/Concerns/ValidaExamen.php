@@ -22,9 +22,13 @@ trait ValidaExamen
             'personal_control.*.exists' => 'Solo se puede asignar personal de control de ingreso activo.',
             'personal_control.*.distinct' => 'Una persona está repetida en la lista de personal de control de ingreso.',
 
-            'materia_id.required' => 'El campo Asignatura es obligatorio.',
-            'materia_id.integer' => 'El campo Asignatura es obligatorio.',
-            'materia_id.exists' => 'El campo Asignatura es obligatorio.',
+            'carrera_id.required' => 'El campo Carrera es obligatorio.',
+            'carrera_id.integer' => 'El campo Carrera es obligatorio.',
+            'carrera_id.exists' => 'Seleccione una carrera de la lista.',
+
+            'materia_id.required' => 'El campo Materia es obligatorio.',
+            'materia_id.integer' => 'El campo Materia es obligatorio.',
+            'materia_id.exists' => 'La materia elegida no pertenece a la carrera seleccionada.',
 
             'fecha.required' => 'El campo Fecha es obligatorio.',
             'fecha.date_format' => 'El campo Fecha tiene el formato día/mes/año.',
