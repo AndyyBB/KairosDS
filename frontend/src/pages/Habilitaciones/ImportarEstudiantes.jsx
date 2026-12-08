@@ -146,14 +146,14 @@ export default function ImportarEstudiantes() {
       <Encabezado
         icono={<UploadIcon />}
         titulo="Importar lista de estudiantes"
-        descripcion="Elige un examen y sube la planilla de estudiantes de tu materia, con el formato que tengas: quedan registrados, inscritos y habilitados para ese examen."
+        descripcion="Sube la planilla del docente: los estudiantes quedan inscritos y habilitados en el examen."
       />
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
 
-      <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
-        <label htmlFor="examen-importar" className="block text-sm font-medium text-gray-600 mb-1">Examen</label>
+      <Paso numero={1} titulo="Examen" ayuda="Solo exámenes programados">
         <select
           id="examen-importar"
+          aria-label="Examen"
           className="input"
           value={examenId ?? ''}
           onChange={(e) => elegirExamen(e.target.value)}
@@ -166,47 +166,92 @@ export default function ImportarEstudiantes() {
             </option>
           ))}
         </select>
-        <p className="text-xs text-gray-500 mt-1">Solo se puede importar la lista a exámenes programados, antes de que empiecen.</p>
-      </div>
-
-      {/* Formato valido y plantilla */}
-      <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-5">
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-gray-800">Sube la planilla de estudiantes</h2>
-            <p className="text-sm text-gray-500 mt-1">
-              Excel (.xlsx) o CSV, con el formato que tenga tu planilla: el sistema reconoce las columnas solo.
-            </p>
-            <p className="text-xs text-gray-500 mt-1">
-              Obligatorios: <strong>código SIS, nombres, apellidos y correo institucional</strong> (si la planilla no trae el
-              correo, se arma con el código: CódigoSIS@est.umss.edu). El CI y la carrera son opcionales.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={descargarPlantilla}
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-kairos-600 bg-white px-4 py-2 text-sm font-medium text-kairos-700 shadow-sm hover:bg-kairos-50"
-          >
-            <ExcelIcon size={16} />
-            Descargar plantilla (opcional)
-          </button>
-        </div>
-      </div>
+      </Paso>
 
       {examenId && cargado && (!seleccionado || estadoDe(seleccionado) === 'programado') ? (
-        <PanelImportar key={examenId} examenId={examenId} examen={seleccionado} onNoProgramado={noProgramado} />
+        <PanelImportar
+          key={examenId}
+          examenId={examenId}
+          examen={seleccionado}
+          onNoProgramado={noProgramado}
+          onPlantilla={descargarPlantilla}
+        />
       ) : (
-        <div className="rounded-xl border border-dashed border-kairos-200 bg-white/60 px-6 py-12 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-kairos-50 text-kairos-600">
-            <UploadIcon size={24} />
-          </div>
-          <p className="font-medium text-gray-700">Selecciona un examen</p>
-          <p className="text-sm text-gray-500 mt-1">Después podrás subir el Excel con la lista de estudiantes.</p>
-        </div>
+        <Paso numero={2} titulo="Planilla" apagado>
+          <ZonaArchivo deshabilitado />
+        </Paso>
       )}
 
       {bloqueo && <VentanaExamenIniciado bloqueo={bloqueo} etiqueta={etiqueta} onCerrar={() => setBloqueo(null)} />}
     </div>
+  );
+}
+
+// Tarjeta de cada paso de la pantalla (1 Examen, 2 Planilla, 3 Revisar e importar).
+function Paso({ numero, titulo, ayuda, accion, apagado = false, children }) {
+  return (
+    <section className={`bg-white rounded-2xl border border-kairos-100/70 shadow-md p-5 mb-4 ${apagado ? 'opacity-60' : ''}`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-kairos-gradient text-xs font-bold text-white">
+            {numero}
+          </span>
+          <h2 className="text-base font-semibold text-gray-800">{titulo}</h2>
+          {ayuda && <span className="hidden sm:inline text-xs text-gray-400">· {ayuda}</span>}
+        </div>
+        {accion}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// Zona para soltar o elegir la planilla.
+function ZonaArchivo({ deshabilitado = false, trabajando = '', onElegir, onSoltar }) {
+  const [encima, setEncima] = useState(false);
+  const activa = !deshabilitado && !trabajando;
+  return (
+    <div
+      role="button"
+      tabIndex={activa ? 0 : -1}
+      aria-disabled={!activa}
+      onClick={() => activa && onElegir?.()}
+      onKeyDown={(e) => activa && (e.key === 'Enter' || e.key === ' ') && onElegir?.()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (activa) setEncima(true);
+      }}
+      onDragLeave={() => setEncima(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setEncima(false);
+        if (activa) onSoltar?.(e.dataTransfer.files?.[0]);
+      }}
+      className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${
+        !activa
+          ? 'cursor-not-allowed border-gray-200 bg-gray-50'
+          : encima
+            ? 'cursor-pointer border-kairos-500 bg-kairos-50'
+            : 'cursor-pointer border-kairos-200 hover:bg-kairos-50'
+      }`}
+    >
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-kairos-50 text-kairos-600">
+        {trabajando ? <Girando /> : <UploadIcon size={24} />}
+      </span>
+      <span className="text-sm font-medium text-gray-800">
+        {deshabilitado ? 'Primero elige el examen' : trabajando || 'Arrastra la planilla aquí o haz clic para elegirla'}
+      </span>
+      {!trabajando && <span className="text-xs text-gray-400">Excel (.xlsx) o CSV, con el formato del docente</span>}
+    </div>
+  );
+}
+
+function Girando() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" className="animate-spin" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity="0.25" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
   );
 }
 
@@ -261,9 +306,9 @@ function VentanaExamenIniciado({ bloqueo, etiqueta, onCerrar }) {
   );
 }
 
-// Presentacion final: resumen de como el sistema leyo la planilla (solo informativo). La
-// importacion es: subir la planilla del docente y que se importe; las columnas se reconocen solas.
-function ResumenPlanilla({ hojas, config, carreraNombre, omitidas, total }) {
+// Presentacion final: archivo leido. Muestra el nombre, cuantos estudiantes tiene y, en pequeno,
+// como se reconocieron las columnas (solo informativo: la importacion no pide nada mas).
+function ArchivoLeido({ archivo, hojas, config, carreraNombre, omitidas, total, onCambiar }) {
   const datos = hojas[config.hoja]?.data ?? [];
   const c = config.columnas;
   const titulos = config.filaTitulos >= 0 ? datos[config.filaTitulos] ?? [] : [];
@@ -275,44 +320,50 @@ function ResumenPlanilla({ hojas, config, carreraNombre, omitidas, total }) {
   const chips = [
     ['Código SIS', nombreColumna('codigo')],
     ['Nombre', nombreColumna('completo') ?? nombreSeparado],
-    ['Correo', nombreColumna('correo') ?? 'se arma con el código'],
+    ['Correo', nombreColumna('correo') ?? 'con el código'],
     ['CI', nombreColumna('ci') ?? 'no viene'],
-    ['Carrera', nombreColumna('carrera') ?? (carreraNombre || 'la de la asignatura')],
+    ['Carrera', nombreColumna('carrera') ?? (carreraNombre || 'de la asignatura')],
   ];
 
   return (
-    <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md px-5 py-4 mb-3">
-      <p className="flex items-center gap-2 text-sm font-medium text-gray-800">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-kairos-600 text-white"><CheckIcon size={12} /></span>
-        Planilla leída: {total} estudiante{total === 1 ? '' : 's'}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+    <div className="rounded-xl border border-kairos-200 bg-kairos-50/60 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kairos-gradient text-white">
+          <ExcelIcon size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-gray-800">{archivo.name}</p>
+          <p className="text-xs text-gray-500">
+            {total} estudiante{total === 1 ? '' : 's'}
+            {omitidas.length > 0 && ` · ${omitidas.length} fila${omitidas.length === 1 ? '' : 's'} omitida${omitidas.length === 1 ? '' : 's'} (títulos o totales)`}
+          </p>
+        </div>
+        <button type="button" onClick={onCambiar} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+          Cambiar archivo
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
         {chips.map(([etiqueta, valor]) => (
-          <span key={etiqueta} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700">
-            <span className="text-gray-500">{etiqueta}:</span> {valor}
+          <span key={etiqueta} className="rounded-full bg-white px-2.5 py-0.5 text-[11px] text-gray-600 shadow-sm">
+            <span className="text-gray-400">{etiqueta}:</span> {valor}
           </span>
         ))}
       </div>
-      {omitidas.length > 0 && (
-        <p className="mt-2 text-xs text-gray-400">
-          Se omitieron {omitidas.length} fila{omitidas.length === 1 ? '' : 's'} sin código (títulos, totales o firmas).
-        </p>
-      )}
     </div>
   );
 }
 
 const ESTADOS = {
-  nuevo: { texto: 'Se importará', clase: 'bg-kairos-gradient text-white' },
+  nuevo: { texto: 'Nuevo', clase: 'bg-kairos-gradient text-white' },
   // Presentacion final: ya registrado con los mismos datos (por ejemplo, la lista de otro examen).
   existente: { texto: 'Ya registrado', clase: 'bg-kairos-100 text-kairos-800' },
   // Ya inscrito en este examen (lista importada otra vez): no se vuelve a inscribir.
-  inscrito: { texto: 'Ya inscrito', clase: 'bg-orange-100 text-orange-800' },
+  inscrito: { texto: 'Ya inscrito', clase: 'bg-gray-100 text-gray-700' },
   duplicado: { texto: 'Duplicado', clase: 'bg-amber-100 text-amber-800' },
   error: { texto: 'Con error', clase: 'bg-red-100 text-red-700' },
 };
 
-function PanelImportar({ examenId, examen, onNoProgramado }) {
+function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
   const entrada = useRef(null);
   const [archivo, setArchivo] = useState(null);
   // Planilla leida: hojas del libro y como se entendieron sus columnas.
@@ -355,8 +406,7 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
 
   // Al elegir el archivo: se lee, se reconocen las columnas y, si se encontraron el codigo y el
   // nombre, el sistema revisa todas las filas (vista previa).
-  async function elegir(e) {
-    const f = e.target.files?.[0];
+  async function procesar(f) {
     setMensaje('');
     setError('');
     setRevision(null);
@@ -438,10 +488,10 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
         onNoProgramado(err.response.data);
       } else if (err.response?.data?.filas) {
         // Hay errores: se muestra la vista previa con las filas que fallan.
+        // (el aviso de las filas con error se muestra en el paso 3, junto a la lista)
         setRevision(err.response.data);
         setMostrar('error');
         setPagina(1);
-        setError(err.response.data.message);
       } else {
         setError(primerError(err, 'No se pudo revisar la planilla.'));
       }
@@ -453,11 +503,10 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
   async function importar() {
     const r = revision?.resumen;
     if (!r || r.errores > 0) return;
-    let texto = `¿Importar la lista al examen? ${r.nuevos} estudiante(s) nuevos quedarán registrados, inscritos y habilitados.`;
-    if (r.existentes > 0) texto += ` ${r.existentes} ya registrado(s) se inscribirán y habilitarán en este examen.`;
-    if (r.ya_inscritos > 0) texto += ` ${r.ya_inscritos} ya estaban inscritos en este examen y no se volverán a inscribir.`;
-    if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado(s) no se importarán y quedarán como incidencia en la central de riesgos.`;
-    if (enviarCorreos && r.nuevos > 0) texto += ` Se enviará un correo con sus datos y su código QR a cada estudiante nuevo (${r.nuevos}).`;
+    const total = r.nuevos + (r.existentes ?? 0);
+    let texto = `¿Importar ${total} estudiante${total === 1 ? '' : 's'} al examen?`;
+    if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado${r.duplicados === 1 ? '' : 's'} irá${r.duplicados === 1 ? '' : 'n'} a la central de riesgos.`;
+    if (enviarCorreos && r.nuevos > 0) texto += ` Se enviará su QR por correo a ${r.nuevos} estudiante${r.nuevos === 1 ? '' : 's'} nuevo${r.nuevos === 1 ? '' : 's'}.`;
     if (!confirm(texto)) return;
     setTrabajando('Importando estudiantes...');
     setError('');
@@ -500,7 +549,19 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
   const ultima = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
   const pag = visibles.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
   const r = revision?.resumen;
+  const filasConError = filas.filter((f) => f.estado === 'error').length;
   const puedeImportar = r && r.errores === 0 && r.total > 0 && !trabajando;
+  const aImportar = r ? r.nuevos + (r.existentes ?? 0) : 0;
+  const tarjetas = r
+    ? [
+        ['todas', 'Total', r.total, 'text-gray-800'],
+        ['nuevo', 'Nuevos', r.nuevos, 'text-kairos-700'],
+        ['existente', 'Ya registrados', r.existentes ?? 0, 'text-kairos-700'],
+        ['inscrito', 'Ya inscritos', r.ya_inscritos ?? 0, 'text-gray-700'],
+        ['duplicado', 'Duplicados', r.duplicados, 'text-amber-700'],
+        ['error', 'Con error', filasConError, 'text-red-700'],
+      ]
+    : [];
 
   return (
     <>
@@ -508,62 +569,100 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
       {repetida && <VentanaImportacionRepetida aviso={repetida} onCerrar={() => setRepetida('')} />}
 
-      <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md p-5 mb-3">
-        <label className="block text-sm font-medium text-gray-600 mb-2">Planilla de estudiantes (.xlsx o .csv)</label>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-kairos-gradient px-5 py-2 text-sm font-medium text-white shadow-glow hover:brightness-110">
-            <UploadIcon size={16} />
-            {archivo ? 'Elegir otro archivo' : 'Seleccionar archivo'}
-            <input ref={entrada} type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={elegir} disabled={Boolean(trabajando)} />
-          </label>
-          <span className="text-sm text-gray-600 truncate">
-            {archivo ? archivo.name : 'Ningún archivo seleccionado'}
-          </span>
-          {trabajando && <span className="text-sm text-kairos-700">{trabajando}</span>}
-        </div>
-      </div>
+      <input
+        ref={entrada}
+        type="file"
+        accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+        className="hidden"
+        onChange={(e) => {
+          procesar(e.target.files?.[0]);
+          e.target.value = ''; // permite volver a elegir el mismo archivo
+        }}
+        disabled={Boolean(trabajando)}
+      />
 
-      {config && hojas.length > 0 && filasExcel.length > 0 && (
-        <ResumenPlanilla
-          hojas={hojas}
-          config={config}
-          carreraNombre={carreras.find((x) => String(x.id) === String(carreraId))?.nombre ?? ''}
-          omitidas={omitidas}
-          total={filasExcel.length}
-        />
-      )}
+      <Paso
+        numero={2}
+        titulo="Planilla"
+        ayuda="Obligatorio: código SIS, nombres, apellidos y correo"
+        accion={
+          <button type="button" onClick={onPlantilla} className="inline-flex items-center gap-1.5 text-xs font-medium text-kairos-700 hover:underline">
+            <ExcelIcon size={14} />
+            Plantilla de ejemplo
+          </button>
+        }
+      >
+        {archivo && config && filasExcel.length > 0 && !trabajando ? (
+          <ArchivoLeido
+            archivo={archivo}
+            hojas={hojas}
+            config={config}
+            carreraNombre={carreras.find((x) => String(x.id) === String(carreraId))?.nombre ?? ''}
+            omitidas={omitidas}
+            total={filasExcel.length}
+            onCambiar={() => entrada.current?.click()}
+          />
+        ) : (
+          <ZonaArchivo trabajando={trabajando} onElegir={() => entrada.current?.click()} onSoltar={procesar} />
+        )}
+      </Paso>
 
       {r && (
-        <>
-          {/* Barra de acciones fija arriba: siempre visible al bajar por la lista. */}
-          <div className="sticky top-[64px] lg:top-0 z-20 -mx-1 mb-3 px-1 py-2 bg-[#f3f8f8]/95 backdrop-blur">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kairos-100/70 bg-white px-4 py-3 shadow-md">
-              <p className="text-sm text-gray-600">
-                <span className="font-semibold text-gray-800">{r.total}</span> filas ·{' '}
-                <span className="font-semibold text-kairos-700">{r.nuevos}</span> nuevos ·{' '}
-                <span className="font-semibold text-kairos-700">{r.existentes ?? 0}</span> ya registrados ·{' '}
-                <span className="font-semibold text-gray-700">{r.ya_inscritos ?? 0}</span> ya inscritos ·{' '}
-                <span className="font-semibold text-amber-700">{r.duplicados}</span> duplicados ·{' '}
-                <span className="font-semibold text-red-600">{r.errores}</span> errores
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  className="input w-auto py-1.5 text-sm"
-                  aria-label="Mostrar"
-                  value={mostrar}
-                  onChange={(e) => {
-                    setMostrar(e.target.value);
-                    setPagina(1);
-                  }}
-                >
-                  <option value="todas">Todas las filas</option>
-                  <option value="nuevo">Solo los nuevos</option>
-                  <option value="existente">Solo los ya registrados</option>
-                  <option value="inscrito">Solo los ya inscritos</option>
-                  <option value="duplicado">Solo los duplicados</option>
-                  <option value="error">Solo las filas con error</option>
-                </select>
-                <button type="button" onClick={limpiar} className="border border-gray-300 rounded-lg px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+        <Paso numero={3} titulo="Revisar e importar">
+          {/* Resumen: cada tarjeta filtra la lista. */}
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {tarjetas.map(([clave, texto, n, color]) => (
+              <button
+                key={clave}
+                type="button"
+                onClick={() => {
+                  setMostrar(clave);
+                  setPagina(1);
+                }}
+                className={`rounded-xl border px-3 py-2.5 text-left transition hover:bg-gray-50 ${
+                  mostrar === clave ? 'border-kairos-500 bg-kairos-50 shadow-sm' : 'border-gray-200 bg-white'
+                } ${n === 0 && clave !== 'todas' ? 'opacity-50' : ''}`}
+              >
+                <span className={`block text-xl font-bold leading-tight ${color}`}>{n}</span>
+                <span className="block text-[11px] text-gray-500">{texto}</span>
+              </button>
+            ))}
+          </div>
+
+          {filasConError > 0 && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+              <AlertaIcon size={16} />
+              {filasConError === 1 ? 'Hay 1 fila con error.' : `Hay ${filasConError} filas con error.`} Corrígela{filasConError === 1 ? '' : 's'} en el Excel y vuelve a subirlo.
+            </div>
+          )}
+
+          {/* Acciones (fijas arriba al bajar por la lista). */}
+          <div className="sticky top-[64px] lg:top-0 z-20 -mx-5 mt-3 border-y border-gray-100 bg-white/95 px-5 py-3 backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {r.nuevos > 0 ? (
+                <label className="flex cursor-pointer items-center gap-3 text-sm text-gray-700" title="Cada estudiante nuevo recibe sus datos, su código QR y los datos del examen en su correo institucional.">
+                  <span className="relative inline-flex">
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={enviarCorreos}
+                      onChange={(e) => setEnviarCorreos(e.target.checked)}
+                    />
+                    <span className="h-5 w-9 rounded-full bg-gray-300 transition peer-checked:bg-kairos-600" />
+                    <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
+                  </span>
+                  <span>
+                    Enviar su QR por correo a los nuevos
+                    {r.nuevos > 450 && enviarCorreos && (
+                      <span className="block text-[11px] text-amber-700">Gmail gratis envía hasta ~500 por día.</span>
+                    )}
+                  </span>
+                </label>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={limpiar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100">
                   Cancelar
                 </button>
                 <button
@@ -573,107 +672,66 @@ function PanelImportar({ examenId, examen, onNoProgramado }) {
                   className="inline-flex items-center gap-2 bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
                 >
                   <CheckIcon size={16} />
-                  Importar estudiantes
+                  {aImportar > 0 ? `Importar ${aImportar} estudiante${aImportar === 1 ? '' : 's'}` : 'Importar'}
                 </button>
               </div>
             </div>
-            {r.nuevos > 0 && (
-              <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={enviarCorreos}
-                  onChange={(e) => setEnviarCorreos(e.target.checked)}
-                />
-                <span>
-                  Enviar a cada estudiante nuevo ({r.nuevos}) un correo a su correo institucional con sus datos, su código QR de
-                  ingreso y los datos de este examen.
-                  {r.nuevos > 450 && (
-                    <span className="block text-xs text-amber-700">
-                      Son muchos correos: una cuenta de Gmail gratuita envía hasta unos 500 por día y los que pasen ese límite no
-                      llegarán (quedan anotados en el registro del servidor). Los estudiantes igual pueden ingresar con su código SIS.
-                    </span>
-                  )}
-                </span>
-              </label>
-            )}
-            {r.errores > 0 && (
-              <p className="mt-2 text-sm text-red-700">
-                No se puede importar mientras la planilla tenga errores: corrige las filas marcadas en el Excel y vuelve a subirlo.
-              </p>
-            )}
           </div>
 
-          <div className="bg-white rounded-xl border border-kairos-100/70 shadow-md overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead className="bg-kairos-50/80 text-kairos-800 text-left">
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="text-left text-xs uppercase tracking-wide text-gray-400">
                 <tr>
-                  <th className="px-3 py-2">Fila</th>
-                  <th className="px-3 py-2">Código</th>
-                  <th className="px-3 py-2">Documento</th>
-                  <th className="px-3 py-2">Nombres</th>
-                  <th className="px-3 py-2">Apellidos</th>
-                  <th className="px-3 py-2">Correo institucional</th>
-                  <th className="px-3 py-2">Carrera</th>
-                  <th className="px-3 py-2">Resultado</th>
+                  <th className="px-3 py-2 font-medium">Fila</th>
+                  <th className="px-3 py-2 font-medium">Código SIS</th>
+                  <th className="px-3 py-2 font-medium">Estudiante</th>
+                  <th className="px-3 py-2 font-medium">Correo</th>
+                  <th className="px-3 py-2 font-medium">Carrera</th>
+                  <th className="px-3 py-2 font-medium">Estado</th>
                 </tr>
               </thead>
               <tbody>
-                {pag.map((f) => (
-                  <tr key={f.fila} className={`border-t border-gray-100 align-top ${f.estado === 'error' ? 'bg-red-50/50' : f.estado === 'duplicado' ? 'bg-amber-50/50' : ''}`}>
-                    <td className="px-3 py-2 text-gray-500">{f.fila}</td>
-                    <td className="px-3 py-2">{f.codigo_universitario}</td>
-                    <td className="px-3 py-2">{f.documento_identidad || <span className="text-gray-400">—</span>}</td>
-                    <td className="px-3 py-2">{f.nombres || <span className="text-gray-400">—</span>}</td>
-                    <td className="px-3 py-2">{f.apellidos || <span className="text-gray-400">—</span>}</td>
-                    <td className="px-3 py-2 text-gray-600">{f.correo_institucional}</td>
-                    <td className="px-3 py-2 text-gray-600">{f.carrera}</td>
-                    <td className="px-3 py-2 w-[280px] min-w-[240px] whitespace-normal break-words">
-                      <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${ESTADOS[f.estado].clase}`}>
-                        {ESTADOS[f.estado].texto}
-                      </span>
-                      {f.estado === 'nuevo' && <p className="mt-1 text-xs text-gray-500">Se registrará, inscribirá y habilitará.</p>}
-                      {f.estado === 'existente' && (
-                        <p className="mt-1 text-xs text-gray-500">Ya está registrado con los mismos datos: se inscribirá y habilitará en este examen.</p>
-                      )}
-                      {f.estado === 'inscrito' && <p className="mt-1 text-xs text-gray-500">Ya está inscrito en este examen: no se hace ningún cambio.</p>}
-                      {f.estado === 'duplicado' && (
-                        <>
-                          <ul className="mt-1 list-disc pl-4 text-xs text-amber-800">
-                            {f.duplicado.map((m) => (
+                {pag.map((f) => {
+                  const mensajes = f.estado === 'error' ? f.errores : f.estado === 'duplicado' ? f.duplicado : f.avisos ?? [];
+                  const colorMensajes = f.estado === 'error' ? 'text-red-700' : f.estado === 'duplicado' ? 'text-amber-800' : 'text-gray-500';
+                  return (
+                    <tr key={f.fila} className={`border-t border-gray-100 align-top ${f.estado === 'error' ? 'bg-red-50/50' : f.estado === 'duplicado' ? 'bg-amber-50/50' : ''}`}>
+                      <td className="px-3 py-2.5 text-xs text-gray-400">{f.fila}</td>
+                      <td className="px-3 py-2.5 font-medium text-gray-800">{f.codigo_universitario}</td>
+                      <td className="px-3 py-2.5">
+                        <span className="text-gray-800">
+                          {[f.apellidos, f.nombres].filter(Boolean).join(', ') || <span className="text-gray-400">—</span>}
+                        </span>
+                        {f.documento_identidad && <span className="block text-xs text-gray-400">CI {f.documento_identidad}</span>}
+                      </td>
+                      <td className="px-3 py-2.5 text-gray-600">{f.correo_institucional || <span className="text-gray-400">—</span>}</td>
+                      <td className="px-3 py-2.5 text-gray-600">{f.carrera}</td>
+                      <td className="px-3 py-2.5 w-[260px] min-w-[220px]">
+                        <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${ESTADOS[f.estado].clase}`}>
+                          {ESTADOS[f.estado].texto}
+                        </span>
+                        {mensajes.length > 0 && (
+                          <ul className={`mt-1 space-y-0.5 text-xs ${colorMensajes}`}>
+                            {mensajes.map((m) => (
                               <li key={m}>{m}</li>
                             ))}
                           </ul>
-                          <p className="mt-1 text-xs text-amber-800">No se importará: quedará como incidencia en la central de riesgos.</p>
-                        </>
-                      )}
-                      {f.avisos?.length > 0 && !['error', 'duplicado'].includes(f.estado) && (
-                        <ul className="mt-1 list-disc pl-4 text-xs text-gray-500">
-                          {f.avisos.map((m) => (
-                            <li key={m}>{m}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {f.estado === 'error' && (
-                        <ul className="mt-1 list-disc pl-4 text-xs text-red-700">
-                          {f.errores.map((m) => (
-                            <li key={m}>{m}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        )}
+                        {f.estado === 'duplicado' && <p className="mt-0.5 text-[11px] text-amber-700">Irá a la central de riesgos.</p>}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {pag.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-3 py-6 text-center text-gray-400">No hay filas para mostrar.</td>
+                    <td colSpan={6} className="px-3 py-8 text-center text-sm text-gray-400">No hay filas para mostrar.</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
           <Paginacion pagina={pagina} ultima={ultima} total={visibles.length} onCambiar={setPagina} />
-        </>
+        </Paso>
       )}
     </>
   );

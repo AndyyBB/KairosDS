@@ -385,7 +385,7 @@ class ImportacionController extends Controller
             } elseif (! preg_match('/^[0-9]+@est\.umss\.edu$/', $f['correo_institucional'])
                 || mb_strlen($f['correo_institucional']) > 100
                 || ($f['codigo_universitario'] !== '' && $f['correo_institucional'] !== mb_strtolower($f['codigo_universitario']).'@est.umss.edu')) {
-                $err[] = 'El correo institucional no es válido: debe ser CódigoUniversitario@est.umss.edu.';
+                $err[] = 'El correo debe ser CódigoSIS@est.umss.edu.';
             }
 
             // Carrera: la de la planilla si existe en el sistema; si no viene o no se reconoce, la
@@ -395,7 +395,7 @@ class ImportacionController extends Controller
                 $f['carrera'] = $porNombre[self::clave($f['carrera'])]->nombre;
             } elseif ($carreraPredeterminada) {
                 if ($f['carrera'] !== '') {
-                    $f['avisos'][] = 'La carrera "'.$f['carrera'].'" no existe en el sistema: se usará '.$carreraPredeterminada->nombre.'.';
+                    $f['avisos'][] = 'Carrera "'.$f['carrera'].'" no reconocida: se usará '.$carreraPredeterminada->nombre.'.';
                 }
                 $f['carrera_id'] = $carreraPredeterminada->id;
                 $f['carrera'] = $carreraPredeterminada->nombre;
@@ -420,7 +420,7 @@ class ImportacionController extends Controller
                     // Presentacion final (listas masivas): dos estudiantes con el mismo nombre y
                     // distinto codigo SIS son homonimos, no un error; el codigo es el que identifica.
                     if ($tipo === 'nombre') {
-                        $f['avisos'][] = "Otro estudiante de la planilla (fila {$vistos[$tipo][$valor]}) tiene el mismo nombre, con otro código SIS.";
+                        $f['avisos'][] = "Homónimo de la fila {$vistos[$tipo][$valor]} (otro código SIS).";
                     } else {
                         $err[] = "{$texto} está repetido en la fila {$vistos[$tipo][$valor]} del archivo.";
                     }
@@ -447,8 +447,8 @@ class ImportacionController extends Controller
                 // codigo SIS si. Otro estudiante registrado con el mismo nombre y otro codigo es un
                 // homonimo: se avisa, pero se registra igual.
                 if ($idNom && $idNom !== $idCod && ! $idCod) {
-                    $f['avisos'][] = 'Hay otro estudiante registrado con el mismo nombre (código '
-                        .($porId[$idNom]->codigo_universitario ?? '').'): se registra igual porque el código SIS es distinto.';
+                    $f['avisos'][] = 'Homónimo de un estudiante ya registrado (código '
+                        .($porId[$idNom]->codigo_universitario ?? '').'): se registra igual.';
                 }
                 $ids = array_values(array_unique(array_filter([$idCod, $idDoc, $idCorreo])));
 
@@ -473,16 +473,16 @@ class ImportacionController extends Controller
                         $f['duplicado'][] = 'El estudiante fue eliminado del sistema.';
                     } else {
                         if ($idCod && ! $documentoCoincide) {
-                            $f['duplicado'][] = 'El código universitario ya está registrado con otro documento de identidad.';
+                            $f['duplicado'][] = 'Este código SIS ya está registrado con otro CI.';
                         }
                         if ($idCod && ! $nombreCoincide) {
-                            $f['duplicado'][] = 'El código universitario ya está registrado con otros nombres y apellidos.';
+                            $f['duplicado'][] = 'Este código SIS ya está registrado con otro nombre.';
                         }
                         if ($idDoc && $idDoc !== $idCod) {
-                            $f['duplicado'][] = 'El documento de identidad ya pertenece a otro estudiante registrado.';
+                            $f['duplicado'][] = 'Este CI ya pertenece a otro estudiante.';
                         }
                         if ($idCorreo && $idCorreo !== $idCod) {
-                            $f['duplicado'][] = 'El correo institucional ya pertenece a otro estudiante registrado.';
+                            $f['duplicado'][] = 'Este correo ya pertenece a otro estudiante.';
                         }
                         if (! $f['duplicado']) {
                             $f['duplicado'][] = 'Los datos no coinciden con los del estudiante registrado.';
