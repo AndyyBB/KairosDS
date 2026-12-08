@@ -96,6 +96,11 @@ export default function ControlIngreso() {
   const [errorObservacion, setErrorObservacion] = useState('');
   const examenActual = useRef('');
   const campoRef = useRef(null);
+  const formRef = useRef(null);
+  const tarjetaRef = useRef(null);
+  // Cada verificacion y cada ingreso registrado cuentan: la pantalla se desplaza sola.
+  const [verificaciones, setVerificaciones] = useState(0);
+  const [ingresosRegistrados, setIngresosRegistrados] = useState(0);
   // Despues de verificar, el campo queda vacio y con el cursor listo para el siguiente.
   const enfocarCampo = () => setTimeout(() => campoRef.current?.focus(), 0);
 
@@ -217,6 +222,7 @@ export default function ControlIngreso() {
       setResultado({ ...d, metodoUsado, registrado: false });
       setEscaneando(false);
       setValor('');
+      setVerificaciones((n) => n + 1);
       setConSalida(false);
       setObservacion('');
       setErrorObservacion('');
@@ -233,6 +239,7 @@ export default function ControlIngreso() {
       const riesgo = err?.response?.data?.riesgo;
       if (riesgo) {
         setNoEncontrado({ mensaje: err.response.data.message, valor: valorUsado.trim(), riesgo });
+        setVerificaciones((n) => n + 1);
         setVentana({ riesgo, contexto: { noEncontrado: err.response.data.message } });
         if (metodoUsado === 'qr') setEscaneando(false);
         setValor('');
@@ -307,6 +314,7 @@ export default function ControlIngreso() {
         },
       }));
       setNota({ tipo: 'exito', texto: res.data.message });
+      setIngresosRegistrados((n) => n + 1);
       enfocarCampo();
       setResumen(res.data.resumen);
       cargarListas(examenId);
@@ -332,6 +340,39 @@ export default function ControlIngreso() {
       setRegistrando(false);
     }
   }
+
+  // Al verificar (sobre todo con el QR en el celular) la pantalla baja sola hasta el resultado,
+  // para tener a la vista el estado y el boton "Registrar ingreso" sin deslizar.
+  useEffect(() => {
+    if (!verificaciones) return undefined;
+    const t = setTimeout(() => {
+      const el = tarjetaRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const alto = window.innerHeight;
+      const barra = window.innerWidth < 1024 ? 76 : 16; // barra superior fija en el celular
+      // Si la tarjeta cabe, se alinea abajo (boton visible); si no, se muestra desde su inicio.
+      const cabe = r.height <= alto - barra - 16;
+      const destino = cabe ? window.scrollY + r.bottom - alto + 16 : window.scrollY + r.top - barra;
+      if (r.top < barra || r.bottom > alto) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [verificaciones]);
+
+  // Con el ingreso registrado se vuelve arriba, al boton "Escanear QR" / al campo, para el siguiente.
+  useEffect(() => {
+    if (!ingresosRegistrados) return undefined;
+    const t = setTimeout(() => {
+      const el = formRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const barra = window.innerWidth < 1024 ? 76 : 16;
+      if (r.top < barra || r.bottom > window.innerHeight) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + r.top - barra - 8), behavior: 'smooth' });
+      }
+    }, 900);
+    return () => clearTimeout(t);
+  }, [ingresosRegistrados]);
 
   const etiquetaCampo = METODOS.find((m) => m.id === metodo).etiqueta;
   // Presentacion final: filtros de la central de riesgos del examen.
@@ -457,7 +498,7 @@ export default function ControlIngreso() {
 
         {/* Metodo de verificacion */}
         {puedeRegistrar && (
-          <form onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
+          <form ref={formRef} onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
             <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
               {METODOS.map((m) => (
                 <button
@@ -552,7 +593,7 @@ export default function ControlIngreso() {
 
       {/* HU-11: resultado de la validacion (un solo bloque, se reemplaza en cada verificacion) */}
       {estado && (
-        <div className={`bg-white rounded-2xl border shadow-md mb-5 overflow-hidden ${TONOS[estado.tono].borde}`}>
+        <div ref={tarjetaRef} className={`bg-white rounded-2xl border shadow-md mb-5 overflow-hidden ${TONOS[estado.tono].borde}`}>
           <div className={`flex flex-wrap items-center gap-3 px-4 sm:px-5 py-4 ${TONOS[estado.tono].fondo}`} role="status" aria-live="polite">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${TONOS[estado.tono].icono}`}>
               {estado.tono === 'exito' ? <CheckIcon size={22} /> : estado.tono === 'aviso' ? <AlertaIcon size={22} /> : <XIcon size={22} />}
