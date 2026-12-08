@@ -218,15 +218,14 @@ export default function Layout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r ${esInicio ? 'border-transparent' : 'border-gray-100'} bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
+        className={`menu-lateral fixed inset-y-0 left-0 z-50 flex h-screen max-w-[85vw] flex-col overflow-hidden border-r ${esInicio ? 'border-transparent' : 'border-gray-100'} bg-white shadow-xl transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:z-auto lg:translate-x-0 lg:shrink-0 lg:shadow-none ${
           compacto ? 'w-[17rem] lg:w-[5rem]' : 'w-[17rem]'
         } ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {/* Marca */}
         <div className={`flex shrink-0 items-center border-b border-gray-100 ${compacto ? 'flex-col gap-3 px-2 py-4' : 'gap-3 px-4 h-[4.5rem]'}`}>
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kairos-50 p-1">
-            <img src={icono} alt="Kairos Digital Systems" className="h-full w-full object-contain" draggable="false" />
-          </div>
+          {/* Presentacion final: el icono va solo, sin recuadro */}
+          <img src={icono} alt="Kairos Digital Systems" className={`shrink-0 object-contain ${compacto ? 'h-9 w-12' : 'h-10 w-14'}`} draggable="false" />
           {!compacto && (
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-[15px] font-bold tracking-tight text-gray-800">Kairos</p>
@@ -334,7 +333,7 @@ export default function Layout() {
         </nav>
 
         {/* Usuario y acciones */}
-        <div className={`shrink-0 border-t border-gray-100 ${compacto ? 'px-3 py-3' : 'p-3'}`}>
+        <div className={`menu-pie shrink-0 border-t border-gray-100 ${compacto ? 'px-3 py-3' : 'p-3'}`}>
           {compacto ? (
             <div className="flex flex-col items-center gap-1.5">
               <span

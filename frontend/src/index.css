@@ -314,3 +314,9 @@ html.dark .logo-kairos { filter: brightness(1.4) saturate(1.1); }
 
 /* Placa clara del logo (se mantiene clara tambien en modo oscuro). */
 .logo-placa { background: radial-gradient(circle at 50% 40%, #ffffff 0%, #e6f7f5 80%); box-shadow: inset 0 0 0 1px rgb(62 189 185 / 0.2); }
+
+/* Presentacion final: en celulares (Android / iPhone) 100vh incluye la zona que tapan las barras
+   del navegador, y la parte de abajo del menu lateral (Modo oscuro, Contrasena, Cerrar sesion)
+   quedaba oculta. 100dvh es el alto realmente visible; el pie respeta la zona segura. */
+.menu-lateral { height: 100vh; height: 100dvh; }
+.menu-pie { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
