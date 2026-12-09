@@ -25,7 +25,7 @@ function IconoFiltro() {
 // Milisegundos que se espera despues de la ultima tecla antes de buscar.
 export const ESPERA_BUSQUEDA = 300;
 
-const vacio = (v) => v === '' || v === null || v === undefined;
+const vacio = (v) => v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0);
 
 export function filtrosActivos(valores = {}) {
   return Object.entries(valores).filter(([, v]) => !vacio(v));
@@ -33,6 +33,10 @@ export function filtrosActivos(valores = {}) {
 
 // Texto que se muestra en la etiqueta de un filtro activo.
 function textoFiltro(campo, valor) {
+  if (campo.tipo === 'multiple') {
+    const lista = Array.isArray(valor) ? valor : [valor];
+    return lista.map((v) => campo.opciones?.find((o) => String(o.value) === String(v))?.label ?? v).join(', ');
+  }
   if (campo.tipo === 'select') {
     return campo.opciones?.find((o) => String(o.value) === String(valor))?.label ?? valor;
   }
@@ -43,8 +47,41 @@ function textoFiltro(campo, valor) {
   return valor;
 }
 
+// Filtro de varias opciones a la vez (por ejemplo, dos o mas carreras): lista con casillas.
+function CampoMultiple({ campo, valor, onCambiar }) {
+  const elegidos = (Array.isArray(valor) ? valor : valor ? [valor] : []).map(String);
+  const alternar = (v) => onCambiar(elegidos.includes(v) ? elegidos.filter((x) => x !== v) : [...elegidos, v]);
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="block text-xs font-medium text-gray-600">{campo.etiqueta}</span>
+        {elegidos.length > 0 && (
+          <button type="button" onClick={() => onCambiar([])} className="text-[11px] text-kairos-700 hover:underline">
+            {elegidos.length} elegida{elegidos.length === 1 ? '' : 's'} · Quitar
+          </button>
+        )}
+      </div>
+      <div role="group" aria-label={campo.etiqueta} className="max-h-40 overflow-y-auto rounded-lg border border-gray-300 bg-white px-2 py-1">
+        {(campo.opciones ?? []).map((o) => (
+          <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-gray-700 hover:bg-gray-50">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-kairos-600"
+              checked={elegidos.includes(String(o.value))}
+              onChange={() => alternar(String(o.value))}
+            />
+            <span className="truncate">{o.label}</span>
+          </label>
+        ))}
+        {!(campo.opciones ?? []).length && <p className="px-1 py-1 text-xs text-gray-400">Sin opciones</p>}
+      </div>
+    </div>
+  );
+}
+
 function CampoFiltro({ campo, valor, onCambiar, deshabilitado }) {
   const id = `filtro-${campo.id}`;
+  if (campo.tipo === 'multiple') return <CampoMultiple campo={campo} valor={valor} onCambiar={onCambiar} />;
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-medium text-gray-600 mb-1">{campo.etiqueta}</label>

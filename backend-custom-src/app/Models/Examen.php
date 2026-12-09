@@ -170,10 +170,16 @@ class Examen extends Model
         return $this->belongsTo(Materia::class, 'materia_id');
     }
 
-    // Carrera para la que se programo el examen (una materia puede estar en varias).
+    // Carrera principal del examen (la primera elegida).
     public function carrera(): BelongsTo
     {
         return $this->belongsTo(Carrera::class, 'carrera_id');
+    }
+
+    // Carreras para las que se programo el examen (todas llevan la misma materia).
+    public function carreras(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Carrera::class, 'examen_carrera', 'examen_id', 'carrera_id')->withTimestamps();
     }
 
     public function ambiente(): BelongsTo

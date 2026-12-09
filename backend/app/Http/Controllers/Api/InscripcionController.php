@@ -272,10 +272,10 @@ class InscripcionController extends Controller
                         ->orWhere('nombre_completo', 'ilike', "%{$buscar}%");
                 });
             })
-            ->when($request->input('carrera_id'), function ($q, $carreraId) {
-                $q->where(function ($qq) use ($carreraId) {
-                    $qq->where('carrera_id', $carreraId)
-                        ->orWhereHas('carreras', fn ($c) => $c->where('carreras.id', $carreraId));
+            ->when(EstudianteController::ids($request->input('carrera_id')), function ($q, $carreras) {
+                $q->where(function ($qq) use ($carreras) {
+                    $qq->whereIn('carrera_id', $carreras)
+                        ->orWhereHas('carreras', fn ($c) => $c->whereIn('carreras.id', $carreras));
                 });
             });
     }

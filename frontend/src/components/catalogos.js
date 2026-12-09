@@ -59,7 +59,8 @@ export function useCamposEstudiantes() {
       .catch(() => setExamenes([]));
   }, []);
   return [
-    { id: 'carrera_id', etiqueta: 'Carrera', tipo: 'select', todos: 'Todas', opciones: carreras.map((c) => opcion(c.id, c.nombre)) },
+    // Una o varias carreras a la vez.
+    { id: 'carrera_id', etiqueta: 'Carreras', tipo: 'multiple', opciones: carreras.map((c) => opcion(c.id, c.nombre)) },
     {
       id: 'anio_ingreso',
       etiqueta: 'Código (primeros 4 dígitos)',
@@ -199,5 +200,7 @@ export function filtrarUsuarios(lista, buscar = '', f = {}) {
 
 // Parametros de la API sin los filtros vacios.
 export function parametros(objeto) {
-  return Object.fromEntries(Object.entries(objeto).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+  return Object.fromEntries(
+    Object.entries(objeto).filter(([, v]) => v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0))
+  );
 }

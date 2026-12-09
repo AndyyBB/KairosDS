@@ -26,9 +26,10 @@ class EstudianteController extends Controller
             })
             ->when($request->boolean('solo_activos', true), fn ($q) => $q->where('activo', true))
             // Filtros (boton "Filtros" de las listas y de las tablas de seleccion).
-            ->when($request->query('carrera_id'), fn ($q, $carrera) => $q->whereHas(
+            // Una o varias carreras (carrera_id=3 o carrera_id[]=1&carrera_id[]=2).
+            ->when(self::ids($request->query('carrera_id')), fn ($q, $carreras) => $q->whereHas(
                 'carreras',
-                fn ($qq) => $qq->where('carreras.id', $carrera)
+                fn ($qq) => $qq->whereIn('carreras.id', $carreras)
             ))
             // Filtro "Código (primeros 4 dígitos)": codigos que empiezan con esos 4 digitos (2022 -> 202244567).
             ->when($request->query('anio_ingreso'), fn ($q, $anio) => $q->where(
@@ -241,5 +242,13 @@ class EstudianteController extends Controller
         });
 
         return response()->json(['message' => 'Estudiante eliminado con éxito.']);
+    }
+
+    // "3", 3, [1, 2] o "1,2" -> [1, 2] (sin vacios).
+    public static function ids($valor): array
+    {
+        $lista = is_array($valor) ? $valor : explode(',', (string) $valor);
+
+        return array_values(array_unique(array_filter(array_map('intval', $lista))));
     }
 }

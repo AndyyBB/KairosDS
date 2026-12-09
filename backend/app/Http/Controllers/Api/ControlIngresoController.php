@@ -759,6 +759,9 @@ class ControlIngresoController extends Controller
 
         return [
             'id' => $examen->id,
+            // Tipo de examen (Primer parcial, Examen final...) para distinguir examenes de la
+            // misma materia en Control de ingreso.
+            'tipo' => $examen->tipo_nombre,
             'asignatura' => $examen->materia?->nombre,
             'fecha' => $examen->fecha?->format('d/m/Y'),
             'hora' => substr((string) $examen->hora_inicio, 0, 5),

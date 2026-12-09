@@ -56,7 +56,7 @@ export const TIPOS_EXAMEN = [
 
 const FORM_INICIAL = {
   tipo: '',
-  carrera_id: '',
+  carreras: [''], // una o varias carreras que llevan la misma materia
   materia_id: '',
   fecha: '',
   hora_inicio: '',
@@ -71,7 +71,7 @@ const ROL_PERSONAL_CONTROL = 'personal de control de ingreso';
 
 // Titulo y descripcion de cada pantalla (cada accion tiene su propia pantalla del menu).
 const TEXTOS = {
-  registrar: { titulo: 'Programar examen', descripcion: 'Indica el tipo de examen, la carrera, la materia, la fecha, la hora, la duración, los ambientes, las normas, con quién compartirlo y el personal de control de ingreso.' },
+  registrar: { titulo: 'Programar examen', descripcion: 'Indica el tipo de examen, las carreras, la materia, la fecha, la hora, la duración, los ambientes, las normas, con quién compartirlo y el personal de control de ingreso.' },
   datos: { titulo: 'Datos del examen', descripcion: 'Información registrada del examen.' },
   editar: { titulo: 'Editar examen', descripcion: 'Selecciona el examen, modifica sus aulas, su duración, sus normas, con quién lo compartes o el personal de control y presiona "Guardar".' },
   eliminar: { titulo: 'Eliminar examen', descripcion: 'Selecciona el examen, revisa sus datos y presiona "Eliminar".' },
@@ -188,7 +188,9 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           .join('\n');
         const datos = {
           tipo: ex.tipo ?? '',
-          carrera_id: String(ex.carrera_id ?? ex.materia?.carrera_id ?? ''),
+          carreras: ex.carreras?.length
+            ? ex.carreras.map((c) => String(c.id))
+            : [String(ex.carrera_id ?? ex.materia?.carrera_id ?? '')],
           materia_id: String(ex.materia_id ?? ''),
           fecha,
           hora_inicio: hora,
@@ -281,22 +283,30 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  // Al cambiar de carrera se limpia la materia si no es de esa carrera.
-  function cambiarCarrera(valor) {
+  // Carreras elegidas (sin las filas vacias) y si una materia esta en el plan de todas ellas.
+  const carrerasElegidas = form.carreras.filter(Boolean);
+  const idsCarreras = (m) => (m?.carreras ?? []).map((c) => String(c.id));
+  const enTodas = (m, lista) => lista.every((id) => idsCarreras(m).includes(id));
+  const materiaElegida = materias.find((m) => String(m.id) === form.materia_id);
+
+  // Al cambiar las carreras se limpia la materia si ya no la llevan todas.
+  function cambiarCarreras(lista) {
     setForm((f) => {
-      const sigue = materias.some(
-        (m) => String(m.id) === f.materia_id && m.carreras?.some((c) => String(c.id) === valor)
-      );
-      return { ...f, carrera_id: valor, materia_id: sigue ? f.materia_id : '' };
+      const elegidas = lista.filter(Boolean);
+      const materia = materias.find((m) => String(m.id) === f.materia_id);
+      const sigue = materia && elegidas.length && enTodas(materia, elegidas);
+      return { ...f, carreras: lista, materia_id: sigue ? f.materia_id : '' };
     });
   }
+  const cambiarCarrera = (indice, valor) => cambiarCarreras(form.carreras.map((c, i) => (i === indice ? valor : c)));
+  const agregarCarrera = () => setForm((f) => ({ ...f, carreras: [...f.carreras, ''] }));
+  const quitarCarrera = (indice) => cambiarCarreras(form.carreras.filter((_, i) => i !== indice));
 
-  // Materias del plan de la carrera elegida, agrupadas por semestre de esa carrera.
-  const semestreEn = (m) => m.carreras?.find((c) => String(c.id) === form.carrera_id)?.pivot?.nivel ?? m.nivel;
-  const materiasDeCarrera = materias
-    .filter((m) => m.carreras?.some((c) => String(c.id) === form.carrera_id))
+  // Materias que llevan TODAS las carreras elegidas, agrupadas por semestre de la primera.
+  const semestreEn = (m) => m.carreras?.find((c) => String(c.id) === carrerasElegidas[0])?.pivot?.nivel ?? m.nivel;
+  const materiasDeCarrera = (carrerasElegidas.length ? materias.filter((m) => enTodas(m, carrerasElegidas)) : [])
     .concat(
-      materiaExamen && form.carrera_id && !materias.some((m) => m.id === materiaExamen.id && m.carreras?.some((c) => String(c.id) === form.carrera_id))
+      materiaExamen && carrerasElegidas.length && !materias.some((m) => m.id === materiaExamen.id && enTodas(m, carrerasElegidas))
         ? [{ ...materiaExamen, nivel: null }]
         : []
     )
@@ -307,8 +317,20 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
       return grupos;
     }, {})
   );
-  // Carreras activas; al ver un examen también la suya aunque se haya desactivado.
-  const carrerasDisponibles = carreras.filter((c) => c.activo !== false || String(c.id) === form.carrera_id);
+  // Carreras activas; al ver un examen también las suyas aunque se hayan desactivado.
+  const carrerasDisponibles = carreras.filter((c) => c.activo !== false || form.carreras.includes(String(c.id)));
+  // Opciones de cada fila: sin las carreras ya elegidas en otras filas. En las filas agregadas,
+  // si ya hay una materia, solo las carreras que también la llevan (examen compartido).
+  const opcionesCarrera = (indice) =>
+    carrerasDisponibles.filter((c) => {
+      const id = String(c.id);
+      if (form.carreras.some((x, i) => i !== indice && x === id)) return false;
+      if (indice > 0 && materiaElegida) return idsCarreras(materiaElegida).includes(id);
+      return true;
+    });
+  const puedeAgregarCarrera =
+    !datosFijos && carrerasElegidas.length === form.carreras.length && opcionesCarrera(form.carreras.length).length > 0;
+  const errorCarrera = Object.entries(errores).find(([clave]) => clave.startsWith('carrera'))?.[1];
 
   // Un examen puede tomarse en varios ambientes (mismo patrón que las carreras del estudiante).
   function cambiarAmbiente(indice, valor) {
@@ -352,7 +374,8 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
 
     const payload = {
       tipo: form.tipo,
-      carrera_id: form.carrera_id,
+      carreras: carrerasElegidas.map(Number),
+      carrera_id: carrerasElegidas[0] ? Number(carrerasElegidas[0]) : '',
       materia_id: form.materia_id,
       ambientes: form.ambientes.filter(Boolean).map(Number),
       fecha: form.fecha,
@@ -476,7 +499,7 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           {modo === 'editar' && !cerrado && !ajeno && (
             <p className="mb-4 rounded-lg border border-kairos-200 bg-kairos-50 px-4 py-3 text-sm text-kairos-800">
               Solo se pueden modificar las aulas (ambientes), la duración, las normas del examen, con quién lo compartes y el personal de control de ingreso. El
-              tipo de examen, la carrera, la materia, la fecha y la hora de inicio no se modifican.
+              tipo de examen, las carreras, la materia, la fecha y la hora de inicio no se modifican.
             </p>
           )}
 
@@ -491,23 +514,54 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           </select>
         </Campo>
 
-        <Campo label="Carrera" icon={<CapIcon />} error={errores.carrera_id}>
-          <select className="input" value={form.carrera_id} disabled={datosFijos} onChange={(e) => cambiarCarrera(e.target.value)}>
-            <option value="">Seleccione una carrera</option>
-            {carrerasDisponibles.map((c) => (
-              <option key={c.id} value={c.id}>{c.nombre}</option>
+        <Campo label={form.carreras.length > 1 ? 'Carreras' : 'Carrera'} icon={<CapIcon />} error={errorCarrera}>
+          <div className="space-y-2">
+            {form.carreras.map((elegida, indice) => (
+              <div key={indice} className="flex items-center gap-2">
+                <select className="input" value={elegida} disabled={datosFijos} onChange={(e) => cambiarCarrera(indice, e.target.value)}>
+                  <option value="">{indice === 0 ? 'Seleccione una carrera' : 'Seleccione otra carrera'}</option>
+                  {opcionesCarrera(indice).map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+                {form.carreras.length > 1 && !datosFijos && (
+                  <button
+                    type="button"
+                    onClick={() => quitarCarrera(indice)}
+                    aria-label="Quitar carrera"
+                    className="shrink-0 text-gray-400 hover:text-red-600 text-lg leading-none px-2"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             ))}
-          </select>
+            {puedeAgregarCarrera && (
+              <button type="button" onClick={agregarCarrera} className="text-sm font-medium text-kairos-700 hover:underline">
+                + Agregar otra carrera
+              </button>
+            )}
+            {!datosFijos && form.carreras.length > 1 && (
+              <p className="text-xs text-gray-500">Solo se muestran las materias que llevan todas las carreras elegidas.</p>
+            )}
+          </div>
         </Campo>
+
 
         <Campo label="Materia" icon={<BookIcon />} error={errores.materia_id}>
           <select
             className="input"
             value={form.materia_id}
-            disabled={datosFijos || !form.carrera_id}
+            disabled={datosFijos || !carrerasElegidas.length}
             onChange={(e) => set('materia_id', e.target.value)}
           >
-            <option value="">{form.carrera_id ? 'Seleccione una materia' : 'Primero seleccione la carrera'}</option>
+            <option value="">
+              {!carrerasElegidas.length
+                ? 'Primero seleccione la carrera'
+                : materiasDeCarrera.length
+                  ? 'Seleccione una materia'
+                  : 'Las carreras elegidas no comparten materias'}
+            </option>
             {gruposDeMaterias.map(([semestre, lista]) => (
               <optgroup key={semestre} label={semestre}>
                 {lista.map((m) => (

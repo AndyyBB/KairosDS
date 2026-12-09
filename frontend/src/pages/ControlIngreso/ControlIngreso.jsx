@@ -98,6 +98,7 @@ export default function ControlIngreso() {
   const campoRef = useRef(null);
   const formRef = useRef(null);
   const tarjetaRef = useRef(null);
+  const lectorRef = useRef(null);
   // Cada verificacion y cada ingreso registrado cuentan: la pantalla se desplaza sola.
   const [verificaciones, setVerificaciones] = useState(0);
   const [ingresosRegistrados, setIngresosRegistrados] = useState(0);
@@ -359,6 +360,24 @@ export default function ControlIngreso() {
     return () => clearTimeout(t);
   }, [verificaciones]);
 
+  // Al presionar "Escanear QR" la pantalla baja sola hasta el cuadro de la camara, para
+  // centrar el codigo QR sin deslizar (sobre todo en el celular).
+  useEffect(() => {
+    if (!escaneando) return undefined;
+    const t = setTimeout(() => {
+      const el = lectorRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const alto = window.innerHeight;
+      const barra = window.innerWidth < 1024 ? 76 : 16;
+      const libre = alto - barra;
+      // Si el cuadro cabe en la pantalla se centra; si no, se muestra desde arriba.
+      const destino = r.height <= libre ? window.scrollY + r.top - barra - (libre - r.height) / 2 : window.scrollY + r.top - barra - 8;
+      if (r.top < barra || r.bottom > alto) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [escaneando]);
+
   // Con el ingreso registrado se vuelve arriba, al boton "Escanear QR" / al campo, para el siguiente.
   useEffect(() => {
     if (!ingresosRegistrados) return undefined;
@@ -461,7 +480,8 @@ export default function ControlIngreso() {
             <option value="">Seleccione un examen</option>
             {examenes.map((ex) => (
               <option key={ex.id} value={String(ex.id)}>
-                {`${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
+                {/* El tipo va primero: asi se ve aunque el texto se corte en el celular. */}
+                {`${ex.tipo ? `${ex.tipo} · ` : ''}${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
               </option>
             ))}
           </select>
@@ -478,6 +498,9 @@ export default function ControlIngreso() {
           {examenElegido && resumen && (
             <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex flex-wrap gap-2 text-xs">
+                {examenElegido.tipo && (
+                  <span className="rounded-full bg-kairos-gradient px-3 py-1 font-semibold text-white">{examenElegido.tipo}</span>
+                )}
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.hora}</span>
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.ambiente}</span>
                 {examenElegido.estado && (
@@ -564,7 +587,9 @@ export default function ControlIngreso() {
 
       {puedeRegistrar && metodo === 'qr' && (escaneando || errorQr) && (
         escaneando ? (
-          <LectorQR onLeido={qrLeido} onFalloCamara={falloCamara} error={errorQr} />
+          <div ref={lectorRef}>
+            <LectorQR onLeido={qrLeido} onFalloCamara={falloCamara} error={errorQr} />
+          </div>
         ) : (
           <p className="mb-5 rounded-lg border border-red-200 bg-red-50 text-red-700 font-semibold text-sm px-4 py-3">
             {errorQr}
@@ -702,6 +727,7 @@ export default function ControlIngreso() {
               <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-gray-100 pt-4">
                 {/* HU-11 (8): asignatura, fecha, hora y ambiente del examen */}
                 <p className="text-xs text-gray-500">
+                  {resultado.examen.tipo ? `${resultado.examen.tipo} · ` : ''}
                   {resultado.examen.asignatura} · {resultado.examen.fecha} · {resultado.examen.hora} · {resultado.examen.ambiente}
                 </p>
                 {/* El boton solo aparece cuando el ingreso se puede registrar. */}

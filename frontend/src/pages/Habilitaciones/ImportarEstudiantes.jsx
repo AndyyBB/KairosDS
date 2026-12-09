@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import readXlsxFile from 'read-excel-file/browser';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
@@ -319,7 +319,13 @@ function ArchivoLeido({ archivo, hojas, config, carreraNombre, omitidas, total, 
   const nombreSeparado = ['nombres', 'apellidos', 'paterno', 'materno'].map(nombreColumna).filter(Boolean).join(' + ');
   const chips = [
     ['Código SIS', nombreColumna('codigo')],
-    ['Nombre', nombreColumna('completo') ?? nombreSeparado],
+    // Con el nombre en una sola columna se muestra el orden que se detecto.
+    [
+      'Nombre',
+      nombreColumna('completo')
+        ? `${nombreColumna('completo')} · ${config.orden === 'nombres' ? 'nombres y apellidos' : 'apellidos y nombres'}`
+        : nombreSeparado,
+    ],
     ['Correo', nombreColumna('correo') ?? 'con el código'],
     ['CI', nombreColumna('ci') ?? 'no viene'],
     ['Carrera', nombreColumna('carrera') ?? (carreraNombre || 'de la asignatura')],
@@ -383,6 +389,8 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
   const [repetida, setRepetida] = useState('');
   // Presentacion final: enviar a cada estudiante nuevo un correo con sus datos y su QR.
   const [enviarCorreos, setEnviarCorreos] = useState(true);
+  // Aviso que queda despues de importar si los inscritos superan la capacidad de los ambientes.
+  const [capacidadFinal, setCapacidadFinal] = useState(null);
 
   // Carreras del sistema; por defecto, la de la asignatura del examen.
   useEffect(() => {
@@ -410,6 +418,7 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
     setMensaje('');
     setError('');
     setRevision(null);
+    setCapacidadFinal(null);
     if (!f) return;
     if (/\.xls$/i.test(f.name)) {
       setError('El archivo es de Excel 97-2003 (.xls). Ábrelo en Excel y guárdalo como "Libro de Excel (.xlsx)" (Archivo → Guardar como) y vuelve a subirlo.');
@@ -507,6 +516,10 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
     let texto = `¿Importar ${total} estudiante${total === 1 ? '' : 's'} al examen?`;
     if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado${r.duplicados === 1 ? '' : 's'} irá${r.duplicados === 1 ? '' : 'n'} a la central de riesgos.`;
     if (enviarCorreos && r.nuevos > 0) texto += ` Se enviará su QR por correo a ${r.nuevos} estudiante${r.nuevos === 1 ? '' : 's'} nuevo${r.nuevos === 1 ? '' : 's'}.`;
+    if (revision?.capacidad?.excede) {
+      const f = revision.capacidad.faltan;
+      texto += `\n\nAtención: faltan ${f} lugar${f === 1 ? '' : 'es'} en los ambientes del examen.`;
+    }
     if (!confirm(texto)) return;
     setTrabajando('Importando estudiantes...');
     setError('');
@@ -518,6 +531,7 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
         carrera_predeterminada_id: carreraId || undefined,
       });
       limpiar();
+      setCapacidadFinal(res.data.capacidad?.excede ? res.data.capacidad : null);
       const rr = res.data.resumen ?? {};
       if (res.data.importacion_repetida) {
         // Importacion repetida: solo la advertencia. El mensaje verde aparece unicamente si
@@ -567,6 +581,9 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
     <>
       <Aviso mensaje={mensaje} onCerrar={() => setMensaje('')} />
       <Aviso mensaje={error} tipo="error" onCerrar={() => setError('')} />
+      {capacidadFinal && (
+        <AvisoCapacidad capacidad={capacidadFinal} examenId={examenId} onCerrar={() => setCapacidadFinal(null)} />
+      )}
       {repetida && <VentanaImportacionRepetida aviso={repetida} onCerrar={() => setRepetida('')} />}
 
       <input
@@ -629,6 +646,10 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
             ))}
           </div>
 
+          {revision?.capacidad?.excede && filasConError === 0 && (
+            <AvisoCapacidad capacidad={revision.capacidad} examenId={examenId} className="mt-3" />
+          )}
+
           {filasConError > 0 && (
             <div className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
               <AlertaIcon size={16} />
@@ -679,12 +700,14 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
           </div>
 
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[900px] text-sm">
               <thead className="text-left text-xs uppercase tracking-wide text-gray-400">
                 <tr>
                   <th className="px-3 py-2 font-medium">Fila</th>
                   <th className="px-3 py-2 font-medium">Código SIS</th>
-                  <th className="px-3 py-2 font-medium">Estudiante</th>
+                  <th className="px-3 py-2 font-medium">Apellidos</th>
+                  <th className="px-3 py-2 font-medium">Nombres</th>
+                  <th className="px-3 py-2 font-medium">CI</th>
                   <th className="px-3 py-2 font-medium">Correo</th>
                   <th className="px-3 py-2 font-medium">Carrera</th>
                   <th className="px-3 py-2 font-medium">Estado</th>
@@ -698,12 +721,10 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
                     <tr key={f.fila} className={`border-t border-gray-100 align-top ${f.estado === 'error' ? 'bg-red-50/50' : f.estado === 'duplicado' ? 'bg-amber-50/50' : ''}`}>
                       <td className="px-3 py-2.5 text-xs text-gray-400">{f.fila}</td>
                       <td className="px-3 py-2.5 font-medium text-gray-800">{f.codigo_universitario}</td>
-                      <td className="px-3 py-2.5">
-                        <span className="text-gray-800">
-                          {[f.apellidos, f.nombres].filter(Boolean).join(', ') || <span className="text-gray-400">—</span>}
-                        </span>
-                        {f.documento_identidad && <span className="block text-xs text-gray-400">CI {f.documento_identidad}</span>}
-                      </td>
+                      {/* Apellidos y nombres en columnas separadas, para revisar que se separaron bien. */}
+                      <td className="px-3 py-2.5 text-gray-800">{f.apellidos || <span className="text-gray-400">—</span>}</td>
+                      <td className="px-3 py-2.5 text-gray-800">{f.nombres || <span className="text-gray-400">—</span>}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{f.documento_identidad || <span className="text-gray-400">—</span>}</td>
                       <td className="px-3 py-2.5 text-gray-600">{f.correo_institucional || <span className="text-gray-400">—</span>}</td>
                       <td className="px-3 py-2.5 text-gray-600">{f.carrera}</td>
                       <td className="px-3 py-2.5 w-[260px] min-w-[220px]">
@@ -724,7 +745,7 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
                 })}
                 {pag.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-sm text-gray-400">No hay filas para mostrar.</td>
+                    <td colSpan={8} className="px-3 py-8 text-center text-sm text-gray-400">No hay filas para mostrar.</td>
                   </tr>
                 )}
               </tbody>
@@ -740,6 +761,35 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
 // Ventana de advertencia: la lista se importo otra vez al mismo examen (traia estudiantes que ya
 // estaban inscritos). Presentacion final (observacion de la ingeniera): es un error de quien
 // importa, no un riesgo, por eso solo se avisa y NO se registra en la central de riesgos.
+// Aviso de capacidad: la lista supera los lugares de los ambientes del examen. Se puede importar
+// igual y agregar otra aula en "Editar examen".
+function AvisoCapacidad({ capacidad, examenId, onCerrar, className = 'mb-4' }) {
+  return (
+    <div role="status" className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 ${className}`}>
+      <span className="shrink-0 text-amber-600"><AlertaIcon size={20} /></span>
+      <div className="flex-1">
+        <p className="font-semibold">
+          {capacidad.inscritos} estudiantes para {capacidad.lugares} lugares · faltan {capacidad.faltan}
+        </p>
+        <p className="mt-0.5">{capacidad.mensaje}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link
+          to={`/examenes/editar/${examenId}`}
+          className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+        >
+          Agregar otra aula
+        </Link>
+        {onCerrar && (
+          <button type="button" onClick={onCerrar} aria-label="Cerrar aviso" className="px-1 text-amber-700 hover:text-amber-900">
+            ✕
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function VentanaImportacionRepetida({ aviso, onCerrar }) {
   useEffect(() => {
     const tecla = (e) => e.key === 'Escape' && onCerrar();

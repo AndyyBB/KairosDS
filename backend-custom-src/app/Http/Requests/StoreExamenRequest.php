@@ -28,11 +28,11 @@ class StoreExamenRequest extends FormRequest
             'responsables.*' => ['bail', 'integer', 'distinct', $this->reglaResponsable()],
             'personal_control' => ['nullable', 'array'],
             'personal_control.*' => ['bail', 'integer', 'distinct', $this->reglaPersonalControl()],
-            // Primero la carrera y luego una materia de su plan de estudios.
-            'carrera_id' => ['bail', 'required', 'integer', Rule::exists('carreras', 'id')->where('activo', true)],
-            'materia_id' => ['bail', 'required', 'integer', $this->filled('carrera_id')
-                ? Rule::exists('carrera_materia', 'materia_id')->where('carrera_id', (int) $this->input('carrera_id'))
-                : Rule::exists('materias', 'id')],
+            // Primero una o varias carreras y luego una materia que lleven todas ellas.
+            'carreras' => ['bail', 'required', 'array', 'min:1'],
+            'carreras.*' => ['bail', 'integer', 'distinct', Rule::exists('carreras', 'id')->where('activo', true)],
+            'carrera_id' => ['nullable', 'integer'],
+            'materia_id' => ['bail', 'required', 'integer', 'exists:materias,id'],
             'ambientes' => ['bail', 'required', 'array', 'min:1'],
             // Sprint 4 (observacion 16): un ambiente eliminado (NO ACTIVO) ya no se usa.
             'ambientes.*' => ['bail', 'required', 'integer', 'distinct', Rule::exists('ambientes', 'id')->where('activo', true)],
@@ -46,9 +46,39 @@ class StoreExamenRequest extends FormRequest
         ];
     }
 
+    // Compatibilidad: si llega solo carrera_id se toma como la unica carrera. La carrera
+    // principal (carrera_id) es siempre la primera de la lista.
+    protected function prepareForValidation(): void
+    {
+        $carreras = $this->input('carreras');
+        if (! is_array($carreras) && $this->filled('carrera_id')) {
+            $carreras = [$this->input('carrera_id')];
+        }
+        if (is_array($carreras)) {
+            $carreras = array_values(array_filter($carreras, fn ($c) => $c !== null && $c !== ''));
+            $this->merge(['carreras' => $carreras, 'carrera_id' => $carreras[0] ?? null]);
+        }
+    }
+
     public function after(): array
     {
         return [
+            // La materia tiene que estar en el plan de TODAS las carreras elegidas.
+            function (Validator $validator) {
+                if ($validator->errors()->hasAny(['carreras', 'carreras.*', 'materia_id'])) {
+                    return;
+                }
+                $carreras = array_map('intval', (array) $this->input('carreras'));
+                $con = \Illuminate\Support\Facades\DB::table('carrera_materia')
+                    ->where('materia_id', (int) $this->input('materia_id'))
+                    ->whereIn('carrera_id', $carreras)
+                    ->distinct()->count('carrera_id');
+                if ($con < count($carreras)) {
+                    $validator->errors()->add('materia_id', count($carreras) === 1
+                        ? 'La materia elegida no pertenece a la carrera seleccionada.'
+                        : 'La materia elegida no está en el plan de todas las carreras seleccionadas.');
+                }
+            },
             fn (Validator $validator) => $this->validarHoraFutura(
                 $validator,
                 $this->input('fecha'),

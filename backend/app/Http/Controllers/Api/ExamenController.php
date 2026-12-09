@@ -25,6 +25,7 @@ class ExamenController extends Controller
         $pagina = Examen::with([
             'materia',
             'carrera',
+            'carreras:id,codigo,nombre',
             'ambiente',
             'ambientes',
             // Normas generales del examen (las que no son de un estudiante en particular).
@@ -40,7 +41,8 @@ class ExamenController extends Controller
                 fn ($q) => $q->gestionablesPor($usuario, $request->query('gestion')))
             ->when($request->query('fecha'), fn ($q, $v) => $q->whereDate('fecha', $v))
             ->when($request->query('materia_id'), fn ($q, $v) => $q->where('materia_id', $v))
-            ->when($request->query('carrera_id'), fn ($q, $v) => $q->where('carrera_id', $v))
+            ->when(EstudianteController::ids($request->query('carrera_id')),
+                fn ($q, $v) => $q->whereHas('carreras', fn ($c) => $c->whereIn('carreras.id', $v)))
             // Filtros (boton "Filtros"): asignatura por nombre, rango de fechas y estado.
             ->when($request->query('buscar'), fn ($q, $v) => $q->whereHas(
                 'materia',
@@ -115,7 +117,8 @@ class ExamenController extends Controller
         $ambientes = array_values($data['ambientes']);
         $responsables = $data['responsables'] ?? [];
         $personalControl = $data['personal_control'] ?? [];
-        unset($data['normas'], $data['ambientes'], $data['responsables'], $data['personal_control']);
+        $carreras = array_values(array_unique(array_map('intval', $data['carreras'] ?? [])));
+        unset($data['normas'], $data['ambientes'], $data['responsables'], $data['personal_control'], $data['carreras']);
 
         // Sprint 4 (observaciones 2 y 8): no se registra un examen duplicado. Si ya existe un
         // examen de la misma asignatura el mismo dia en un horario que se cruza, se avisa y se
@@ -124,7 +127,7 @@ class ExamenController extends Controller
             return $this->respuestaDuplicado($duplicado, $request);
         }
 
-        $examen = DB::transaction(function () use ($data, $normas, $ambientes, $responsables, $personalControl, $request) {
+        $examen = DB::transaction(function () use ($data, $normas, $ambientes, $carreras, $responsables, $personalControl, $request) {
             // El primer ambiente queda como principal (columna ambiente_id).
             $examen = Examen::create([
                 ...$data,
@@ -132,6 +135,7 @@ class ExamenController extends Controller
                 'creado_por' => $request->user()->id,
             ]);
             $examen->ambientes()->sync($ambientes);
+            $examen->carreras()->sync($carreras);
 
             foreach ($normas as $norma) {
                 $examen->normas()->create($norma);
@@ -143,7 +147,7 @@ class ExamenController extends Controller
             return $examen;
         });
 
-        $examen->load(['materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+        $examen->load(['materia', 'carrera', 'carreras:id,codigo,nombre', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
 
         return response()->json($this->agregarPermisos($examen, $request->user()), 201);
     }
@@ -170,7 +174,7 @@ class ExamenController extends Controller
     public function show(Request $request, Examen $examen)
     {
         $examen->load([
-            'materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante',
+            'materia', 'carrera', 'carreras:id,codigo,nombre', 'ambiente', 'ambientes', 'normas', 'habilitaciones.estudiante',
             'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo,correo_electronico',
             'personalControl:usuarios.id,nombre_completo,correo_electronico',
         ]);
@@ -231,7 +235,7 @@ class ExamenController extends Controller
             }
         });
 
-        $examen->load(['materia', 'carrera', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
+        $examen->load(['materia', 'carrera', 'carreras:id,codigo,nombre', 'ambiente', 'ambientes', 'normas', 'creador:id,nombre_completo', 'responsables:usuarios.id,nombre_completo', 'personalControl:usuarios.id,nombre_completo']);
 
         return $this->agregarPermisos($examen, $usuario);
     }

@@ -116,7 +116,13 @@ class ImportacionController extends Controller
         }
 
         if (! ($data['confirmar'] ?? false)) {
-            return response()->json(['filas' => $revision, 'resumen' => $resumen]);
+            // Aviso si con esta lista se supera la capacidad de los ambientes del examen
+            // (se puede importar igual y agregar otra aula en "Editar examen").
+            return response()->json([
+                'filas' => $revision,
+                'resumen' => $resumen,
+                'capacidad' => $this->capacidad($examen, $resumen['nuevos'] + $resumen['existentes'], false),
+            ]);
         }
 
         $usuarioId = $request->user()->id;
@@ -288,10 +294,45 @@ class ImportacionController extends Controller
             'resumen' => $resumen,
             'importacion_repetida' => $resumen['ya_inscritos'] > 0,
             'correos_enviandose' => $correos,
+            'capacidad' => $this->capacidad($examen, 0, true),
             'aviso_repetida' => $resumen['ya_inscritos'] === 1
                 ? '1 estudiante de la lista ya estaba inscrito en este examen y no se volvió a inscribir.'
                 : $resumen['ya_inscritos'].' estudiantes de la lista ya estaban inscritos en este examen y no se volvieron a inscribir.',
         ], 201);
+    }
+
+    // Lugares de los ambientes del examen frente a los estudiantes inscritos (los activos que ya
+    // estaban mas los que se van a agregar con la lista). No bloquea la importacion: solo avisa.
+    private function capacidad(Examen $examen, int $agregados, bool $importado): array
+    {
+        $examen->load(['ambientes', 'ambiente']);
+        $ambientes = $examen->ambientes->isNotEmpty() ? $examen->ambientes : collect([$examen->ambiente])->filter();
+        $lugares = (int) $ambientes->sum('capacidad_maxima');
+        $inscritos = InscripcionExamen::where('examen_id', $examen->id)
+            ->whereHas('estudiante', fn ($q) => $q->where('activo', true))
+            ->count();
+        $total = $inscritos + $agregados;
+        $faltan = max(0, $total - $lugares);
+        $nombres = $ambientes->pluck('nombre')->join(', ', ' y ');
+        $excede = $lugares > 0 && $faltan > 0;
+
+        $mensaje = null;
+        if ($excede) {
+            $mensaje = $importado
+                ? "El examen tiene {$total} estudiantes inscritos y sus ambientes ({$nombres}) tienen {$lugares} lugares: "
+                    .($faltan === 1 ? 'falta 1 lugar.' : "faltan {$faltan} lugares.").' Agrega otra aula en "Editar examen".'
+                : "Con esta lista el examen tendría {$total} estudiantes inscritos, pero sus ambientes ({$nombres}) tienen {$lugares} lugares: "
+                    .($faltan === 1 ? 'falta 1 lugar.' : "faltan {$faltan} lugares.").' Puedes importar igual y agregar otra aula en "Editar examen".';
+        }
+
+        return [
+            'lugares' => $lugares,
+            'inscritos' => $total,
+            'faltan' => $faltan,
+            'excede' => $excede,
+            'ambientes' => $nombres,
+            'mensaje' => $mensaje,
+        ];
     }
 
     // ---------------------------------------------------------------------

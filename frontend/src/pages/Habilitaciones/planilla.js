@@ -145,11 +145,66 @@ function columnaConCodigos(datos, desde, columnas) {
   return buenos / Math.max(actuales.length, 1) >= 0.6 ? columnas.codigo : mejor;
 }
 
+// Nombres de pila y apellidos frecuentes (sin tildes, en minusculas). Sirven para deducir el
+// orden del nombre completo cuando la planilla no lo dice ("Valeria Linares Fernandez" es
+// nombres + apellidos; "LINARES FERNANDEZ VALERIA" es apellidos + nombres). Se dejaron fuera
+// los que tambien son apellidos comunes (Cruz, Paz, Rosario, Salvador...).
+const NOMBRES_DE_PILA = new Set(`
+abel abigail adolfo adrian adriana agustin aida alan alba alberto alejandra alejandro alex alexander alexis alfredo alicia alison alvaro amalia amanda americo ana andrea andres angel angela angelica anibal antonella antonio ariana ariel armando arturo augusto aurora axel beatriz belen benjamin bernardo blanca boris brandon brayan brenda bruno camila carla carlos carmen carol carolina catalina cecilia celia cesar christian cinthia cintia claudia claudio cristian cristina cristhian dana daniel daniela dante dario david debora deisy delia denis diana diego dilan dylan dolores eduardo edgar edson edwin elena elias elizabeth emanuel emilia emiliano emilio emily enrique erick erika ernesto esteban estefania estela eva evelyn fabiola fabian fabricio fatima federico felipe fernanda fernando fidel flavia franco francisco franz freddy gabriel gabriela gaston genesis gerardo german gilberto gisela gladys gonzalo gregorio grover guadalupe gustavo hector helen henry hernan hilda hugo humberto ignacio ines irene iris isaac isabel isabella ivan ivana jaime javier jazmin jennifer jesica jessica jhon jhonny jimena joaquin joel johan jonathan jorge jose josefina joselyn juan juana julia julian juliana julio karen karina karla katherine kevin laura leandro leonardo leticia lidia liliana lizeth lorena lourdes lucas lucia luciana luis luisa luz magaly manuel marcela marcelo marco marcos margarita maria mariana mariela marisol marlene martha martin mateo matias mauricio maximo mayra melany melissa miguel milton miriam moises monica nadia nahuel natalia nathaly nayeli nelson nestor nicolas noelia norma oliver olga omar orlando oscar pablo pamela paola patricia paula pedro rafael ramiro raul rebeca reynaldo ricardo roberto rocio rodrigo rolando romina ronald rosa rosmery ruben ruth samuel sandra santiago sara sebastian sergio silvia sofia sonia susana tania teresa tatiana ulises valentina valeria vanesa vanessa veronica vicente victor viviana walter wilson ximena yamil yesenia yessica yolanda yuri zulema
+`.trim().split(/\s+/));
+
+const APELLIDOS_FRECUENTES = new Set(`
+acosta aguilar aguirre alarcon alvarez arce arias avila ayala balderrama barrientos blanco bustamante caballero cabrera calle camacho canaviri cardenas castillo castro ceballos chavez choque claros coca colque condori copa cordova cortez delgado diaz duran escobar espinoza fernandez ferrufino flores fuentes gallardo garcia garnica gomez gonzales gonzalez guarachi gutierrez guzman heredia herbas hernandez herrera huanca jimenez juarez laime limachi lima linares lopez luna machaca mamani mancilla martinez medina medrano mejia mendez mendoza mercado miranda molina montano montaño morales moreno navarro nina ojeda orellana ortiz pacheco padilla paredes pardo peralta perez peredo pinto poma quiroga quispe ramirez ramos rivera rocha rodriguez rojas romero salazar salinas sanchez sandoval saavedra siles soliz soria suarez tapia terrazas ticona torrez torres urquidi vaca valdez valencia vargas vasquez vega velasco vera villarroel villca villegas zambrana zapata zeballos zurita
+`.trim().split(/\s+/));
+
+// Orden que sugiere UN nombre completo: 'nombres' ("Valeria Linares Fernandez"), 'apellidos'
+// ("Vasquez Rodriguez Julian") o null si no se puede saber (nombres o apellidos poco comunes).
+export function ordenDeNombre(texto) {
+  const partes = normalizar(textoCelda(texto)).replace(/,/g, ' ').split(/\s+/)
+    .filter((p) => p && !PARTICULAS.has(p));
+  if (partes.length < 2) return null;
+  const primera = partes[0];
+  const ultima = partes[partes.length - 1];
+  const aNombres = (NOMBRES_DE_PILA.has(primera) ? 1 : 0) + (APELLIDOS_FRECUENTES.has(ultima) ? 1 : 0);
+  const aApellidos = (APELLIDOS_FRECUENTES.has(primera) ? 1 : 0) + (NOMBRES_DE_PILA.has(ultima) ? 1 : 0);
+  if (aNombres > aApellidos) return 'nombres';
+  if (aApellidos > aNombres) return 'apellidos';
+  return null;
+}
+
+// Deduce el orden general de la columna revisando las filas: devuelve 'nombres', 'apellidos'
+// o null si los datos no alcanzan para decidir.
+export function ordenPorDatos(datos, desde, columna) {
+  if (columna === undefined || columna === '') return null;
+  let nombresPrimero = 0;
+  let apellidosPrimero = 0;
+  datos.slice(Math.max(0, desde), desde + 80).forEach((f) => {
+    const o = ordenDeNombre(f?.[Number(columna)]);
+    if (o === 'nombres') nombresPrimero += 1;
+    else if (o === 'apellidos') apellidosPrimero += 1;
+  });
+  const total = nombresPrimero + apellidosPrimero;
+  if (total < 1) return null;
+  if (nombresPrimero / total >= 0.65) return 'nombres';
+  if (apellidosPrimero / total >= 0.65) return 'apellidos';
+  return null;
+}
+
 // Orden del nombre completo segun el titulo: "Nombres y apellidos" -> nombres primero; en los
 // demas casos (lo comun en las listas de la universidad) primero los apellidos.
 function ordenDeTitulo(titulo) {
   const t = normalizar(titulo);
-  return /^nombres?\b.*apellidos?/.test(t) ? 'nombres' : 'apellidos';
+  if (/^nombres?\b.*apellidos?/.test(t)) return 'nombres';
+  if (/^apellidos?\b.*nombres?/.test(t)) return 'apellidos';
+  return null; // el titulo no dice el orden ("Estudiante", "Nombre completo"...)
+}
+
+// Orden final: lo que muestran los datos manda si es claro; si no, el titulo; si tampoco,
+// apellidos primero (lo comun en las listas de la universidad).
+function decidirOrden(datos, desde, columna, titulo) {
+  const porTitulo = titulo ? ordenDeTitulo(titulo) : null;
+  const porDatos = ordenPorDatos(datos, desde, columna);
+  return porDatos ?? porTitulo ?? 'apellidos';
 }
 
 // Detecta en una hoja la fila de titulos y las columnas. Devuelve null si no encuentra ni el
@@ -172,7 +227,9 @@ export function detectar(datos) {
       return {
         filaTitulos: mejor.fila,
         columnas,
-        orden: columnas.completo !== undefined ? ordenDeTitulo(textoCelda(datos[mejor.fila][columnas.completo])) : 'apellidos',
+        orden: columnas.completo !== undefined
+          ? decidirOrden(datos, mejor.fila + 1, columnas.completo, textoCelda(datos[mejor.fila][columnas.completo]))
+          : 'apellidos',
         porTitulos: true,
       };
     }
@@ -195,7 +252,37 @@ export function detectar(datos) {
     }
   }
   const columnas = nombre === -1 ? { codigo } : { codigo, completo: nombre };
-  return { filaTitulos: primera - 1, columnas, orden: 'apellidos', porTitulos: false };
+  // Sin titulos tambien se reconocen, por sus datos, la columna del correo (tiene "@") y la del
+  // CI (numeros de 5 a 10 digitos, a veces con la extension: "9381039 CB").
+  const usadas = new Set([codigo, nombre]);
+  const columnaQue = (prueba) => {
+    let elegida;
+    let mejor = 0;
+    for (let c = 0; c < ancho; c += 1) {
+      if (usadas.has(c)) continue;
+      const valores = muestra.map((f) => textoCelda(f?.[c])).filter(Boolean);
+      const cuenta = valores.filter(prueba).length;
+      if (valores.length >= muestra.length * 0.4 && cuenta / valores.length >= 0.8 && cuenta > mejor) {
+        elegida = c;
+        mejor = cuenta;
+      }
+    }
+    return elegida;
+  };
+  const correo = columnaQue((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v));
+  if (correo !== undefined) {
+    columnas.correo = correo;
+    usadas.add(correo);
+  }
+  // (un codigo SIS tiene 9 digitos y empieza con el año: 19xx o 20xx)
+  const ci = columnaQue((v) => /^\d{5,10}(\s*-?\s*[a-z]{2,3})?$/i.test(v) && !/^(19|20)\d{7}$/.test(v));
+  if (ci !== undefined) columnas.ci = ci;
+  return {
+    filaTitulos: primera - 1,
+    columnas,
+    orden: nombre === -1 ? 'apellidos' : decidirOrden(datos, primera, nombre, ''),
+    porTitulos: false,
+  };
 }
 
 // Elige la hoja del libro que mejor parece la lista de estudiantes.
@@ -259,7 +346,12 @@ export function convertir(datos, config) {
     let nombres = '';
     let apellidos = '';
     if (c.completo !== undefined && c.completo !== '') {
-      ({ nombres, apellidos } = separarNombre(celda(fila, 'completo'), orden, Number(cantidadApellidos)));
+      // Cada fila puede venir en otro orden que el resto de la planilla (un docente que escribio
+      // "Vasquez Rodriguez Julian" en una lista de "Nombres Apellidos"): si el nombre lo deja
+      // claro se respeta el orden de esa fila; si no, se usa el orden general de la planilla.
+      const texto = celda(fila, 'completo');
+      const ordenFila = ordenDeNombre(texto) ?? orden;
+      ({ nombres, apellidos } = separarNombre(texto, ordenFila, Number(cantidadApellidos)));
     } else {
       nombres = celda(fila, 'nombres');
       apellidos = [celda(fila, 'apellidos'), celda(fila, 'paterno'), celda(fila, 'materno')].filter(Boolean).join(' ');
