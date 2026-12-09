@@ -339,6 +339,14 @@ class ImportacionController extends Controller
 
     // Revisa cada fila: limpia los datos, valida el formato, busca la carrera y detecta
     // repetidos dentro del archivo y estudiantes ya registrados (duplicados).
+    // Codigo del plan de estudios de la FCyT (horarios SAGAA 2-2026) -> codigo de la carrera.
+    private const PLANES = [
+        '411702' => 'SIS', '419701' => 'SIS', '134111' => 'INF', '320902' => 'CIV', '299701' => 'ELT',
+        '650001' => 'ELM', '409701' => 'ALI', '399501' => 'BIO', '165221' => 'BTC', '429701' => 'ELN',
+        '166231' => 'ENE', '309801' => 'IND', '319801' => 'MEC', '339701' => 'QUI', '389701' => 'LQU',
+        '359201' => 'LFI', '760101' => 'DFI', '114071' => 'DMA', '439801' => 'IMA', '349701' => 'LMA',
+    ];
+
     private function revisar(array $filas, Examen $examen, ?Carrera $carreraPredeterminada = null): array
     {
         $carreras = Carrera::where('activo', true)->get();
@@ -346,6 +354,14 @@ class ImportacionController extends Controller
         foreach ($carreras as $c) {
             $porNombre[self::clave($c->nombre)] = $c;
             $porNombre[self::clave($c->codigo)] = $c;
+        }
+        // Las listas de la UMSS (websis) traen en "Carrera" el codigo del plan de estudios
+        // (411702 = Ing. de Sistemas, 134111 = Ing. Informatica...).
+        $porCodigoCarrera = $carreras->keyBy('codigo');
+        foreach (self::PLANES as $plan => $codigo) {
+            if (isset($porCodigoCarrera[$codigo])) {
+                $porNombre[self::clave($plan)] = $porCodigoCarrera[$codigo];
+            }
         }
 
         // Datos ya registrados (tambien los estudiantes eliminados, que se conservan).

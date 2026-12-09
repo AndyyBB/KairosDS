@@ -223,6 +223,14 @@ export function detectar(datos) {
   if (mejor && (tieneNombre(mejor.columnas) || mejor.columnas.codigo !== undefined)) {
     const columnas = { ...mejor.columnas };
     columnas.codigo = columnaConCodigos(datos, mejor.fila + 1, columnas);
+    // Algunas planillas llaman "Estudiante" a la columna del codigo SIS (la de la Lic.: "#",
+    // "Estudiante", "Apellidos", "Nombres"). Si la columna "del nombre" es la misma del codigo,
+    // o la planilla ya trae apellidos y nombres por separado, se usan las columnas separadas.
+    const separados = columnas.nombres !== undefined
+      && (columnas.apellidos !== undefined || columnas.paterno !== undefined || columnas.materno !== undefined);
+    if (columnas.completo !== undefined && (columnas.completo === columnas.codigo || separados)) {
+      delete columnas.completo;
+    }
     if (columnas.codigo !== undefined) {
       return {
         filaTitulos: mejor.fila,
