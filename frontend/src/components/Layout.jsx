@@ -93,6 +93,8 @@ export default function Layout() {
   // Solo un modulo desplegado a la vez: el de la pantalla actual (en Inicio, ninguno).
   const [abierto, setAbierto] = useState(moduloActual?.base ?? null);
   const [oculto, setOculto] = useState(leerPreferencia);
+  // Bloque de cada modulo desplegable, para mostrar sus opciones al desplegarlo.
+  const grupos = useRef({});
   // En celular el menu siempre se muestra completo (panel deslizable).
   const compacto = oculto && !menuAbierto;
 
@@ -136,9 +138,20 @@ export default function Layout() {
     if (compacto) {
       alternarMenu();
       setAbierto(modulo.base);
+      mostrarOpciones(modulo.base);
       return;
     }
+    if (abierto !== modulo.base) mostrarOpciones(modulo.base);
     setAbierto((a) => (a === modulo.base ? null : modulo.base));
+  }
+
+  // Al desplegar un modulo que queda al final del menu (por ejemplo "Usuarios"), sus opciones
+  // se abren fuera de la parte visible: el menu se desplaza solo hasta mostrarlas. Se espera a
+  // que termine la animacion del submenu (200 ms).
+  function mostrarOpciones(base) {
+    setTimeout(() => {
+      grupos.current[base]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 230);
   }
 
   // Con el menu oculto, cada icono muestra su nombre a la derecha al pasar el mouse o al
@@ -293,7 +306,12 @@ export default function Layout() {
             return (
               <Fragment key={m.base}>
                 {encabezado}
-                <div className="mt-0.5">
+                <div
+                  className="mt-0.5"
+                  ref={(el) => {
+                    grupos.current[m.base] = el;
+                  }}
+                >
                   <button type="button" onClick={() => clicModulo(m)} aria-expanded={desplegado} className={claseFila(estado)} {...conAyuda(m.label)}>
                     <span className={claseIcono(estado)}>
                       <m.icon size={18} />
