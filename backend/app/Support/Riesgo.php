@@ -21,6 +21,14 @@ class Riesgo
 
     public const SITUACION_REGISTRADA = 'Situación excepcional';
 
+    // Ventana de ingreso: llego despues de la hora de inicio y entro (registro automatico, con
+    // su incidencia), llego tarde a un examen que no acepta tardios, o el ingreso estaba cerrado.
+    public const INGRESO_TARDIO = 'Ingreso tardío';
+
+    public const LLEGO_TARDE = 'Llegó después del inicio';
+
+    public const INGRESO_CERRADO = 'Ingreso cerrado';
+
 
     // Motivos de riesgo ALTO: la persona no esta registrada, el QR no es valido, el estudiante
     // fue expulsado del examen o su identidad aparece duplicada. El resto es riesgo MEDIO.
@@ -54,6 +62,7 @@ class Riesgo
             'No habilitado' => 'NO_HABILITADO',
             self::SITUACION_EXCEPCIONAL, self::SITUACION_REGISTRADA => 'OTRA',
             self::EXPULSION_REGISTRADA => 'EXPULSION',
+            self::INGRESO_TARDIO => 'INGRESO_TARDIO',
             default => $registrado ? 'INTENTO_INDEBIDO' : 'SUPLANTACION',
         };
     }

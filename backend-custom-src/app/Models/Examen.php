@@ -36,9 +36,17 @@ class Examen extends Model
         'duracion_min',
         'estado',
         'creado_por',
+        // Ventana de ingreso (Control de ingreso).
+        'permitir_tardios',
+        'ingreso_cerrado_en',
+        'ingreso_cerrado_por',
     ];
 
-    protected $casts = ['fecha' => 'date'];
+    protected $casts = [
+        'fecha' => 'date',
+        'permitir_tardios' => 'boolean',
+        'ingreso_cerrado_en' => 'datetime',
+    ];
 
     // Se envia siempre junto al examen para que el estado mostrado coincida
     // con la fecha y hora reales (el campo `estado` guardado solo se usa para
@@ -168,6 +176,12 @@ class Examen extends Model
     public function materia(): BelongsTo
     {
         return $this->belongsTo(Materia::class, 'materia_id');
+    }
+
+    // Usuario que cerro a mano el ingreso al examen ("cerrar la puerta").
+    public function cerradoPor(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'ingreso_cerrado_por');
     }
 
     // Carrera principal del examen (la primera elegida).

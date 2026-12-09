@@ -29,6 +29,8 @@ class Ingreso extends Model
         'observacion_salida',
         'salida_registrada_por',
         'observacion',
+        // Ventana de ingreso: minutos de atraso de un ingreso tardio (null = a tiempo).
+        'minutos_tarde',
     ];
 
     protected $casts = [

@@ -5,6 +5,7 @@ import { primerError } from '../../api/errores';
 import Paginacion from '../../components/Paginacion';
 import { IconoTitulo, ClipboardCheckIcon, AlertaIcon, CheckIcon, XIcon, HashIcon, IdCardIcon } from '../../components/Iconos';
 import LectorQR from './LectorQR';
+import EstadoIngreso from './EstadoIngreso';
 
 const METODOS = [
   { id: 'codigo', etiqueta: 'Código universitario', corta: 'Código' },
@@ -80,6 +81,8 @@ export default function ControlIngreso() {
   const [nota, setNota] = useState(null);
   // Codigo o documento que no pertenece a ningun estudiante (queda en la central de riesgos).
   const [noEncontrado, setNoEncontrado] = useState(null);
+  // Mensaje corto al cambiar el estado del ingreso (cerrar, reabrir, llegadas tarde).
+  const [avisoVentana, setAvisoVentana] = useState(null);
   const [errorExamenes, setErrorExamenes] = useState('');
   const [resumen, setResumen] = useState(null);
   // Sprint 4 (observacion 9): central de riesgos del examen (intentos de ingreso indebido).
@@ -175,6 +178,7 @@ export default function ControlIngreso() {
 
   function cambiarExamen(id) {
     setExamenId(id);
+    setAvisoVentana(null);
     setEscaneando(false);
     limpiarResultados();
   }
@@ -221,6 +225,7 @@ export default function ControlIngreso() {
       });
       const d = res.data;
       setResultado({ ...d, metodoUsado, registrado: false });
+      if (d.ventana) setResumen((r) => (r ? { ...r, ventana: d.ventana } : r));
       setEscaneando(false);
       setValor('');
       setVerificaciones((n) => n + 1);
@@ -308,6 +313,7 @@ export default function ControlIngreso() {
       setResultado((r) => ({
         ...r,
         registrado: true,
+        minutos_tarde: res.data.ingreso.minutos_tarde,
         otro_examen: null,
         ingreso_previo: {
           hora: res.data.ingreso.hora,
@@ -321,7 +327,13 @@ export default function ControlIngreso() {
       cargarListas(examenId);
     } catch (err) {
       const estado = err.response?.status;
-      if (estado === 409 && err.response.data.otro_examen) {
+      if (err.response?.data?.bloqueo_ingreso) {
+        // Ventana de ingreso: se cerro el ingreso o ya no se aceptan tardios.
+        setResultado((r) => ({ ...r, bloqueo_ingreso: err.response.data.bloqueo_ingreso, tardio: null }));
+        if (err.response.data.ventana) setResumen((r) => (r ? { ...r, ventana: err.response.data.ventana } : r));
+        setNota(null);
+        cargarListas(examenId);
+      } else if (estado === 409 && err.response.data.otro_examen) {
         // Sprint 4: el estudiante esta rindiendo otro examen.
         setResultado((r) => ({ ...r, otro_examen: err.response.data.otro_examen }));
         setNota(null);
@@ -341,6 +353,13 @@ export default function ControlIngreso() {
       setRegistrando(false);
     }
   }
+
+  // El mensaje de cerrar / reabrir / llegadas tarde se borra solo a los 5 segundos.
+  useEffect(() => {
+    if (!avisoVentana) return undefined;
+    const t = setTimeout(() => setAvisoVentana(null), 5000);
+    return () => clearTimeout(t);
+  }, [avisoVentana]);
 
   // Al verificar (sobre todo con el QR en el celular) la pantalla baja sola hasta el resultado,
   // para tener a la vista el estado y el boton "Registrar ingreso" sin deslizar.
@@ -423,7 +442,10 @@ export default function ControlIngreso() {
   // Presentacion final: con una situacion excepcional registrada no se puede registrar el ingreso.
   const bloqueadoPorSituacion = Boolean(resultado?.situacion?.bloquea_ingreso) || Boolean(resultado?.duplicado);
   const duplicado = Boolean(resultado?.duplicado);
-  const botonActivo = habilitado && !yaIngreso && !bloqueadoPorSituacion && !registrando && (!enOtroExamen || conSalida);
+  // Ventana de ingreso: ingreso cerrado o tardio no permitido (bloqueo), o tardio permitido.
+  const bloqueo = resultado?.bloqueo_ingreso ?? null;
+  const tardio = !resultado?.registrado && !bloqueo ? resultado?.tardio ?? null : null;
+  const botonActivo = habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo && !registrando && (!enOtroExamen || conSalida);
 
   // Un solo estado visible por verificacion: titulo, detalle y color.
   const estado = noEncontrado
@@ -431,7 +453,11 @@ export default function ControlIngreso() {
     : !resultado
       ? null
       : resultado.registrado
-        ? { tono: 'exito', titulo: 'Ingreso registrado', detalle: nota?.texto ?? `Ingreso registrado a las ${resultado.ingreso_previo?.hora ?? ''}.` }
+        ? {
+            tono: 'exito',
+            titulo: resultado.minutos_tarde ? `Ingreso tardío registrado · ${resultado.minutos_tarde} min` : 'Ingreso registrado',
+            detalle: nota?.texto ?? `Ingreso registrado a las ${resultado.ingreso_previo?.hora ?? ''}.`,
+          }
         : noInscrito
           ? { tono: 'error', titulo: 'No inscrito en el examen', detalle: 'No se puede registrar su ingreso mientras no esté inscrito en el examen seleccionado.' }
           : expulsado
@@ -440,6 +466,8 @@ export default function ControlIngreso() {
               ? { tono: 'error', titulo: 'Duplicado en la importación', detalle: 'No se puede registrar su ingreso a este examen.' }
               : conSituacion
                 ? { tono: 'aviso', titulo: 'Situación excepcional', detalle: resultado.situacion.bloquea_ingreso ? 'No se puede registrar su ingreso mientras tenga esta situación.' : 'Revisa la situación registrada antes de dejarlo ingresar.' }
+                : bloqueo
+                  ? { tono: 'error', titulo: bloqueo.titulo, detalle: bloqueo.mensaje }
                 : habilitado && yaIngreso
                   ? {
                       tono: 'aviso',
@@ -448,13 +476,14 @@ export default function ControlIngreso() {
                     }
                   : habilitado && enOtroExamen
                     ? { tono: 'aviso', titulo: 'Está rindiendo otro examen', detalle: 'No puede ingresar a dos exámenes a la vez.' }
+                    : habilitado && tardio
+                      ? { tono: 'aviso', titulo: `Ingreso tardío · ${tardio.minutos} min`, detalle: `Habilitado. Llegó después de la hora de inicio (${tardio.inicio}).` }
                     : habilitado
                       ? { tono: 'exito', titulo: 'Habilitado', detalle: 'Identidad verificada. Puede registrar su ingreso.' }
                       : { tono: 'error', titulo: 'No habilitado', detalle: resultado.motivo ? `Motivo: ${resultado.motivo}` : 'El estudiante no está habilitado para este examen.' };
   // Intento que quedo en la central de riesgos (se puede abrir para registrar la incidencia).
   const riesgoActual = noEncontrado?.riesgo ?? resultado?.riesgo ?? null;
   const examenElegido = examenes.find((ex) => String(ex.id) === examenId);
-  const avance = resumen?.habilitados ? Math.min(100, Math.round((resumen.ingresados / resumen.habilitados) * 100)) : 0;
 
   return (
     <div className="max-w-6xl">
@@ -494,10 +523,10 @@ export default function ControlIngreso() {
             </p>
           )}
 
-          {/* Avance del examen elegido */}
+          {/* Examen elegido: tipo, hora, aula, estado y la ventana de ingreso */}
           {examenElegido && resumen && (
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="flex flex-wrap gap-2 text-xs">
+            <>
+              <div className="mt-4 flex flex-wrap gap-2 text-xs">
                 {examenElegido.tipo && (
                   <span className="rounded-full bg-kairos-gradient px-3 py-1 font-semibold text-white">{examenElegido.tipo}</span>
                 )}
@@ -507,15 +536,22 @@ export default function ControlIngreso() {
                   <span className="rounded-full bg-kairos-50 px-3 py-1 font-medium text-kairos-700 capitalize">{examenElegido.estado}</span>
                 )}
               </div>
-              <div className="flex-1 flex items-center gap-3 sm:justify-end">
-                <div className="h-2 w-full sm:max-w-xs rounded-full bg-gray-100 overflow-hidden">
-                  <div className="h-full rounded-full bg-kairos-gradient transition-all" style={{ width: `${avance}%` }} />
-                </div>
-                <span className="text-sm font-semibold text-kairos-700 whitespace-nowrap">
-                  {resumen.ingresados} / {resumen.habilitados} ingresaron
-                </span>
-              </div>
-            </div>
+              <EstadoIngreso
+                examenId={examenId}
+                ventana={resumen.ventana}
+                puedeGestionar={puedeRegistrar}
+                onCambio={(v) => setResumen((r) => (r ? { ...r, ventana: v } : r))}
+                onAviso={setAvisoVentana}
+              />
+              {avisoVentana && (
+                <p
+                  role={avisoVentana.tipo === 'error' ? 'alert' : 'status'}
+                  className={`mt-2 text-xs ${avisoVentana.tipo === 'error' ? 'text-red-600' : 'text-gray-500'}`}
+                >
+                  {avisoVentana.texto}
+                </p>
+              )}
+            </>
           )}
         </div>
 
@@ -720,6 +756,19 @@ export default function ControlIngreso() {
               {/* Presentacion final: situacion excepcional registrada (HU-25) */}
               {conSituacion && <CajaSituacion situacion={resultado.situacion} />}
 
+              {/* Ventana de ingreso: tardio permitido (queda una incidencia) */}
+              {tardio && habilitado && !yaIngreso && (
+                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                  Al registrar su ingreso se guarda una incidencia <b>&quot;Ingreso tardío ({tardio.minutos} min)&quot;</b> en la central de
+                  riesgos.
+                </div>
+              )}
+              {bloqueo && (
+                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                  No se registra su ingreso. El intento quedó en la central de riesgos como <b>&quot;{bloqueo.motivo}&quot;</b>.
+                </div>
+              )}
+
               {nota?.tipo === 'error' && (
                 <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{nota.texto}</p>
               )}
@@ -731,16 +780,26 @@ export default function ControlIngreso() {
                   {resultado.examen.asignatura} · {resultado.examen.fecha} · {resultado.examen.hora} · {resultado.examen.ambiente}
                 </p>
                 {/* El boton solo aparece cuando el ingreso se puede registrar. */}
-                {!resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && (
+                {!resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo && (
                   <button
                     type="button"
                     onClick={registrarIngreso}
                     disabled={!botonActivo}
                     className={`text-sm font-medium rounded-lg px-6 py-2.5 ${
-                      botonActivo ? 'bg-kairos-gradient text-white shadow-glow' : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                      !botonActivo
+                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                        : tardio
+                          ? 'bg-amber-600 text-white hover:bg-amber-700'
+                          : 'bg-kairos-gradient text-white shadow-glow'
                     }`}
                   >
-                    {registrando ? 'Registrando...' : enOtroExamen && conSalida ? 'Registrar salida e ingreso' : 'Registrar ingreso'}
+                    {registrando
+                      ? 'Registrando...'
+                      : enOtroExamen && conSalida
+                        ? 'Registrar salida e ingreso'
+                        : tardio
+                          ? 'Registrar ingreso tardío'
+                          : 'Registrar ingreso'}
                   </button>
                 )}
               </div>
@@ -756,13 +815,15 @@ export default function ControlIngreso() {
             <h2 className="text-lg font-semibold text-gray-800">Últimos ingresos</h2>
             <span className="rounded-full bg-kairos-50 px-3 py-1 text-sm font-semibold text-kairos-700">
               {resumen.ingresados} ingresados / {resumen.habilitados} habilitados
+              {resumen.ventana?.tardios > 0 && ` · ${resumen.ventana.tardios} ${resumen.ventana.tardios === 1 ? 'tardío' : 'tardíos'}`}
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <thead className="bg-kairos-50/80 text-kairos-800 text-left">
                 <tr>
                   <th className="px-3 py-2">Hora</th>
+                  <th className="px-3 py-2">Llegada</th>
                   <th className="px-3 py-2">Nombre completo</th>
                   <th className="px-3 py-2">Código universitario</th>
                   <th className="px-3 py-2">Documento de identidad</th>
@@ -776,6 +837,15 @@ export default function ControlIngreso() {
                 {resumen.ultimos.map((i) => (
                   <tr key={i.id} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="px-3 py-2 whitespace-nowrap font-medium text-gray-700">{i.hora}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {i.minutos_tarde > 0 ? (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                          Tardío · {i.minutos_tarde} min
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">A tiempo</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2">{i.nombre}</td>
                     <td className="px-3 py-2">{i.codigo}</td>
                     <td className="px-3 py-2">{i.documento}</td>
@@ -787,7 +857,7 @@ export default function ControlIngreso() {
                 ))}
                 {resumen.ultimos.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-3 py-4 text-center text-gray-400">
+                    <td colSpan={9} className="px-3 py-4 text-center text-gray-400">
                       Aún no hay ingresos registrados.
                     </td>
                   </tr>

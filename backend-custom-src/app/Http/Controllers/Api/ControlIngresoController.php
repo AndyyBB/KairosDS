@@ -20,6 +20,7 @@ use App\Support\Historial;
 use App\Support\Riesgo;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 // Sprint 2: HU-10 (verificacion de identidad), HU-11 (validacion de habilitacion),
@@ -198,10 +199,25 @@ class ControlIngresoController extends Controller
             }
         }
 
+        // Ventana de ingreso: con el ingreso cerrado, o si llego despues de la hora de inicio a
+        // un examen que no acepta tardios, no puede ingresar (queda en la central de riesgos).
+        // Si se aceptan tardios, se avisa que entrara como tardio.
+        $bloqueoIngreso = null;
+        $tardio = null;
+        if ($estado === 'habilitado' && ! $ingresoPrevio && ! $situacion && ! $duplicado) {
+            $bloqueoIngreso = $this->bloqueoVentana($examen);
+            if ($bloqueoIngreso) {
+                $intento = $this->registrarIntento($request, $examen, $estudiante, $bloqueoIngreso['motivo']);
+                $intentoRegistrado = true;
+            } elseif (($minutos = $this->minutosTarde($examen)) !== null) {
+                $tardio = ['minutos' => $minutos, 'inicio' => $this->inicioExamen($examen)->format('H:i')];
+            }
+        }
+
         // Sprint 4 (observacion 8): el estudiante ya esta rindiendo otro examen en un horario
         // que se cruza con este (y no registro su salida).
         $otroExamen = null;
-        if ($estado === 'habilitado' && ! $ingresoPrevio && ! $situacion && ! $duplicado) {
+        if ($estado === 'habilitado' && ! $ingresoPrevio && ! $situacion && ! $duplicado && ! $bloqueoIngreso) {
             $otro = $this->ingresoEnOtroExamen($examen, $estudiante);
             $otroExamen = $otro ? $this->datosOtroExamen($otro) : null;
             // Sprint 4 (observacion 9): tambien queda en la central de riesgos.
@@ -223,6 +239,9 @@ class ControlIngresoController extends Controller
             'situacion' => $situacion,
             'duplicado' => $duplicado,
             'otro_examen' => $otroExamen,
+            'bloqueo_ingreso' => $bloqueoIngreso,
+            'tardio' => $tardio,
+            'ventana' => $this->ventana($examen),
             'intento_registrado' => $intentoRegistrado,
             'mensaje_intento' => $intentoRegistrado ? 'Intento de ingreso no correspondiente registrado en la central de riesgos.' : null,
             'riesgo' => $intento ? $this->datosRiesgo($intento) : null,
@@ -276,6 +295,16 @@ class ControlIngresoController extends Controller
             return response()->json(['message' => $d['mensaje'], 'duplicado' => $d], 422);
         }
 
+        // Ventana de ingreso: ingreso cerrado o tardio en un examen que no acepta tardios.
+        if ($bloqueo = $this->bloqueoVentana($examen)) {
+            return response()->json([
+                'message' => $bloqueo['mensaje'],
+                'bloqueo_ingreso' => $bloqueo,
+                'ventana' => $this->ventana($examen),
+            ], 422);
+        }
+        $minutosTarde = $this->minutosTarde($examen);
+
         // Sprint 4 (observacion 8): no puede ingresar si ya esta rindiendo otro examen, salvo
         // que se registre su salida de ese examen con una observacion.
         $otro = $this->ingresoEnOtroExamen($examen, $estudiante);
@@ -313,15 +342,26 @@ class ControlIngresoController extends Controller
             }
 
             // HU-12 (2, 3, 4): fecha y hora del servidor, usuario responsable y ambiente del examen.
-            $ingreso = Ingreso::create([
-                'habilitacion_id' => $habilitacion->id,
-                'ambiente_id' => $examen->ambiente_id,
-                'metodo_verificacion_id' => $metodoId,
-                'fecha_hora_ingreso' => Carbon::now(),
-                'ambiente_correcto' => true,
-                'usuario_id' => $request->user()->id,
-                'observacion' => $observacion,
-            ]);
+            // El ingreso y, si es tardio, su registro en la central de riesgos con la incidencia
+            // se guardan juntos (o no se guarda ninguno).
+            $ingreso = DB::transaction(function () use ($habilitacion, $examen, $metodoId, $request, $observacion, $minutosTarde, $estudiante) {
+                $nuevo = Ingreso::create([
+                    'habilitacion_id' => $habilitacion->id,
+                    'ambiente_id' => $examen->ambiente_id,
+                    'metodo_verificacion_id' => $metodoId,
+                    'fecha_hora_ingreso' => Carbon::now(),
+                    'ambiente_correcto' => true,
+                    'usuario_id' => $request->user()->id,
+                    'observacion' => $observacion,
+                    'minutos_tarde' => $minutosTarde,
+                ]);
+                // Tardio: queda en la central de riesgos con su incidencia "Ingreso tardio".
+                if ($minutosTarde !== null) {
+                    $this->registrarTardio($request, $examen, $estudiante, $minutosTarde);
+                }
+
+                return $nuevo;
+            });
         } catch (QueryException $e) {
             // HU-13 (6): si dos usuarios registran a la vez, la restriccion unica de la
             // base de datos deja un solo registro y el segundo recibe el aviso de duplicado.
@@ -338,10 +378,13 @@ class ControlIngresoController extends Controller
         $hora = $this->hora($ingreso->fecha_hora_ingreso);
 
         return response()->json([
-            'message' => "Ingreso registrado con éxito a las {$hora}.",
+            'message' => $minutosTarde !== null
+                ? "Ingreso tardío registrado a las {$hora} ({$minutosTarde} min después del inicio). Quedó la incidencia en la central de riesgos."
+                : "Ingreso registrado con éxito a las {$hora}.",
             'ingreso' => [
                 'id' => $ingreso->id,
                 'hora' => $hora,
+                'minutos_tarde' => $minutosTarde,
                 'fecha_hora' => $ingreso->fecha_hora_ingreso,
                 'registrado_por' => $ingreso->usuario?->nombre_completo,
             ],
@@ -416,6 +459,7 @@ class ControlIngresoController extends Controller
         'PROBLEMA_SALUD' => 'Malestar o emergencia de salud',
         'CAMBIO_AMBIENTE' => 'Cambio de ambiente',
         'EXPULSADO' => 'Intento de ingreso de un estudiante expulsado',
+        'INGRESO_TARDIO' => 'Ingreso tardío',
         'OTRA' => 'Otra situación',
     ];
 
@@ -788,6 +832,8 @@ class ControlIngresoController extends Controller
             'ingresados' => $consulta->count(),
             'habilitados' => Habilitacion::where('examen_id', $examen->id)->where('habilitado', true)->count(),
             'ultimos' => $ultimos,
+            // Estado del ingreso (abierto / completo / cerrado), tardios y lapso de ingreso.
+            'ventana' => $this->ventana($examen),
         ];
     }
 
@@ -852,6 +898,209 @@ class ControlIngresoController extends Controller
             'registrado_por' => $i->usuario?->nombre_completo,
             'salida' => $i->fecha_hora_salida ? $this->hora($i->fecha_hora_salida) : null,
             'observacion' => $i->observacion,
+            'minutos_tarde' => $i->minutos_tarde,
         ];
     }
+    // ---------------------------------------------------------------------------------------
+    // Ventana de ingreso: el ingreso esta ABIERTO desde el dia del examen, se COMPLETA solo
+    // cuando ingresaron todos los habilitados y se puede CERRAR a mano ("cerrar la puerta").
+    // Los que llegan despues de la hora de inicio entran como tardios (con una incidencia) o no
+    // entran, segun lo que se elija en Control de ingreso (examenes.permitir_tardios).
+    // ---------------------------------------------------------------------------------------
+
+    // Cierra el ingreso a mano: nadie mas puede registrar su ingreso hasta que se reabra.
+    public function cerrarIngreso(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        if (! $examen->ingreso_cerrado_en) {
+            $examen->forceFill(['ingreso_cerrado_en' => Carbon::now(), 'ingreso_cerrado_por' => $request->user()->id])->save();
+            Historial::registrar('Cerrar ingreso', 'Control de ingreso',
+                'Cerró el ingreso al examen '.$this->nombreExamen($examen).'.', $examen);
+        }
+        $ventana = $this->ventana($examen->fresh(['materia', 'cerradoPor']));
+
+        return response()->json([
+            'message' => "Ingreso cerrado a las {$ventana['cierre']}. Nadie más puede registrar su ingreso a este examen.",
+            'ventana' => $ventana,
+        ]);
+    }
+
+    // Vuelve a abrir el ingreso cerrado a mano.
+    public function reabrirIngreso(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        if ($examen->ingreso_cerrado_en) {
+            $examen->forceFill(['ingreso_cerrado_en' => null, 'ingreso_cerrado_por' => null])->save();
+            Historial::registrar('Reabrir ingreso', 'Control de ingreso',
+                'Reabrió el ingreso al examen '.$this->nombreExamen($examen).'.', $examen);
+        }
+
+        return response()->json([
+            'message' => 'Ingreso reabierto.',
+            'ventana' => $this->ventana($examen->fresh(['materia', 'cerradoPor'])),
+        ]);
+    }
+
+    // Que pasa con los que llegan despues de la hora de inicio: entran como tardios (con una
+    // incidencia) o no entran. Se puede cambiar en cualquier momento.
+    public function tardios(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        $data = $request->validate(['permitir' => ['required', 'boolean']]);
+        $permitir = (bool) $data['permitir'];
+        if ((bool) $examen->permitir_tardios !== $permitir) {
+            $examen->forceFill(['permitir_tardios' => $permitir])->save();
+            Historial::registrar('Llegadas tarde', 'Control de ingreso',
+                ($permitir ? 'Permitió' : 'No permitió').' el ingreso después de la hora de inicio en el examen '
+                    .$this->nombreExamen($examen).'.', $examen);
+        }
+
+        return response()->json([
+            'message' => $permitir
+                ? 'Los que lleguen después de la hora de inicio entrarán como tardíos y quedará una incidencia.'
+                : 'Los que lleguen después de la hora de inicio no podrán ingresar.',
+            'ventana' => $this->ventana($examen->fresh(['materia', 'cerradoPor'])),
+        ]);
+    }
+
+    // Habilitados que todavia no registraron su ingreso ("Ver quienes faltan").
+    public function faltantes(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+
+        return Habilitacion::with('estudiante')
+            ->where('examen_id', $examen->id)
+            ->where('habilitado', true)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ingresos')->whereColumn('ingresos.habilitacion_id', 'habilitaciones.id'))
+            ->get()
+            ->map(fn (Habilitacion $h) => [
+                'codigo' => $h->estudiante?->codigo_universitario,
+                'nombre' => $h->estudiante?->nombre_completo,
+            ])
+            ->sortBy('nombre', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    private function nombreExamen(Examen $examen): string
+    {
+        $examen->loadMissing('materia');
+
+        return trim(($examen->tipo_nombre ? $examen->tipo_nombre.' de ' : '').($examen->materia?->nombre ?? 'examen')
+            .' ('.$examen->fecha?->format('d/m/Y').' '.substr((string) $examen->hora_inicio, 0, 5).')');
+    }
+
+    // Hora de inicio del examen (hora de La Paz).
+    private function inicioExamen(Examen $examen): Carbon
+    {
+        return Carbon::parse($examen->fecha->format('Y-m-d').' '.substr((string) $examen->hora_inicio, 0, 5), self::TZ);
+    }
+
+    // Minutos de atraso respecto de la hora de inicio (null si el examen todavia no empezo).
+    private function minutosTarde(Examen $examen): ?int
+    {
+        $segundos = Carbon::now()->getTimestamp() - $this->inicioExamen($examen)->getTimestamp();
+
+        return $segundos > 0 ? (int) ceil($segundos / 60) : null;
+    }
+
+    private function iso($fechaHora): ?string
+    {
+        return $fechaHora ? Carbon::parse($fechaHora)->setTimezone(self::TZ)->toIso8601String() : null;
+    }
+
+    // Estado del ingreso al examen: abierto, completo (ingresaron todos los habilitados; se
+    // calcula, asi que si se habilita a alguien mas vuelve a quedar abierto) o cerrado a mano.
+    // Incluye el lapso de ingreso: desde el primer ingreso hasta el cierre.
+    private function ventana(Examen $examen): array
+    {
+        $examen->loadMissing('cerradoPor');
+        $d = Ingreso::query()
+            ->whereHas('habilitacion', fn ($q) => $q->where('examen_id', $examen->id))
+            ->toBase()
+            ->selectRaw('count(*) AS total, min(fecha_hora_ingreso) AS primero, max(fecha_hora_ingreso) AS ultimo, count(*) FILTER (WHERE minutos_tarde > 0) AS tardios')
+            ->first();
+        $ingresados = (int) ($d->total ?? 0);
+        $habilitados = Habilitacion::where('examen_id', $examen->id)->where('habilitado', true)->count();
+        $manual = (bool) $examen->ingreso_cerrado_en;
+        $completo = $habilitados > 0 && $ingresados >= $habilitados;
+        $estado = $manual ? 'cerrado' : ($completo ? 'completo' : 'abierto');
+        $fin = $manual ? $examen->ingreso_cerrado_en : ($completo ? $d->ultimo : null);
+        $inicio = $this->inicioExamen($examen);
+        $duracion = $d->primero && $fin
+            ? max(0, (int) round((Carbon::parse($fin)->getTimestamp() - Carbon::parse($d->primero)->getTimestamp()) / 60))
+            : null;
+
+        return [
+            'estado' => $estado,
+            'permitir_tardios' => $examen->permitir_tardios === null ? true : (bool) $examen->permitir_tardios,
+            'inicio' => $inicio->format('H:i'),
+            'inicio_iso' => $inicio->toIso8601String(),
+            'ahora_iso' => Carbon::now(self::TZ)->toIso8601String(),
+            'iniciado' => Carbon::now()->greaterThanOrEqualTo($inicio),
+            'ingresados' => $ingresados,
+            'habilitados' => $habilitados,
+            'faltan' => max(0, $habilitados - $ingresados),
+            'tardios' => (int) ($d->tardios ?? 0),
+            'primer_ingreso' => $d->primero ? Carbon::parse($d->primero)->setTimezone(self::TZ)->format('H:i') : null,
+            'primer_ingreso_iso' => $this->iso($d->primero),
+            'cierre' => $fin ? Carbon::parse($fin)->setTimezone(self::TZ)->format('H:i') : null,
+            'cierre_iso' => $this->iso($fin),
+            'cerrado_por' => $manual ? $examen->cerradoPor?->nombre_completo : null,
+            'duracion_min' => $duracion,
+        ];
+    }
+
+    // Si la ventana no deja registrar el ingreso: ingreso cerrado a mano, o llego despues de la
+    // hora de inicio a un examen que no acepta tardios.
+    private function bloqueoVentana(Examen $examen): ?array
+    {
+        $v = $this->ventana($examen);
+        if ($v['estado'] === 'cerrado') {
+            return [
+                'motivo' => Riesgo::INGRESO_CERRADO,
+                'titulo' => 'Ingreso cerrado',
+                'mensaje' => "El ingreso a este examen se cerró a las {$v['cierre']}"
+                    .($v['cerrado_por'] ? " ({$v['cerrado_por']})" : '').'.',
+            ];
+        }
+        $minutos = $this->minutosTarde($examen);
+        if ($minutos !== null && ! $v['permitir_tardios']) {
+            return [
+                'motivo' => Riesgo::LLEGO_TARDE,
+                'titulo' => 'No puede ingresar',
+                'minutos' => $minutos,
+                'mensaje' => "Llegó {$minutos} min después del inicio ({$v['inicio']}) y este examen no acepta tardíos.",
+            ];
+        }
+
+        return null;
+    }
+
+    // Ingreso tardio registrado: queda en la central de riesgos con su incidencia (como las
+    // expulsiones y situaciones excepcionales).
+    private function registrarTardio(Request $request, Examen $examen, Estudiante $estudiante, int $minutos): void
+    {
+        $intento = $this->registrarIntento($request, $examen, $estudiante, Riesgo::INGRESO_TARDIO);
+        $tipoId = TipoIncidencia::where('codigo', 'INGRESO_TARDIO')->value('id');
+        if ($tipoId && ! Incidencia::where('intento_id', $intento->id)->exists()) {
+            Incidencia::create([
+                'examen_id' => $examen->id,
+                'estudiante_id' => $estudiante->id,
+                'tipo_incidencia_id' => $tipoId,
+                'descripcion' => "Ingresó {$minutos} min después de la hora de inicio (".$this->inicioExamen($examen)->format('H:i').').',
+                'fecha_hora' => Carbon::now(),
+                'usuario_id' => $request->user()->id,
+                'intento_id' => $intento->id,
+            ]);
+        }
+    }
+
 }

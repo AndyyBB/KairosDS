@@ -31,12 +31,18 @@ export default function ReporteAsistencia() {
         resumen: [
           `Asistentes: ${r.asistentes} de ${r.habilitados} habilitados (${r.porcentaje})`,
           ...(r.primer_ingreso ? [`Primer ingreso: ${r.primer_ingreso} · Último ingreso: ${r.ultimo_ingreso}`] : []),
+          ...(r.duracion_ingreso !== null && r.duracion_ingreso !== undefined ? [`Duración del ingreso: ${r.duracion_ingreso} min`] : []),
+          ...(r.tardios > 0 ? [`Tardíos: ${r.tardios}`] : []),
         ],
         generado: data.generado,
         chips: [
           <Chip key="a" tono="verde">Asistentes: {r.asistentes} de {r.habilitados} habilitados ({r.porcentaje})</Chip>,
           r.primer_ingreso && <Chip key="b" tono="gris">Primer ingreso {r.primer_ingreso} · Último ingreso {r.ultimo_ingreso}</Chip>,
           r.expulsados > 0 && <Chip key="c" tono="rojo">{r.expulsados} {r.expulsados === 1 ? 'expulsado' : 'expulsados'}</Chip>,
+          r.duracion_ingreso !== null && r.duracion_ingreso !== undefined && (
+            <Chip key="d" tono="gris">El ingreso duró {r.duracion_ingreso} min</Chip>
+          ),
+          r.tardios > 0 && <Chip key="e" tono="ambar">{r.tardios} {r.tardios === 1 ? 'tardío' : 'tardíos'}</Chip>,
         ],
         columnas: [
           { titulo: 'N.°', campo: 'n', numero: true },
@@ -54,6 +60,11 @@ export default function ReporteAsistencia() {
           { titulo: 'Documento', campo: 'documento' },
           { titulo: 'Carrera', campo: 'carrera' },
           { titulo: 'Hora de ingreso', campo: 'hora_ingreso' },
+          {
+            titulo: 'Llegada',
+            campo: 'llegada',
+            celda: (f) => (f.minutos_tarde > 0 ? <span className="text-amber-700 font-medium">{f.llegada}</span> : f.llegada),
+          },
           { titulo: 'Ambiente', campo: 'ambiente' },
           {
             titulo: 'Observación',
