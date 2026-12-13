@@ -10,6 +10,7 @@ use App\Models\Estudiante;
 use App\Models\Examen;
 use App\Models\Expulsion;
 use App\Models\Habilitacion;
+use App\Support\BuscarEstudiante;
 use App\Models\Incidencia;
 use App\Models\TipoIncidencia;
 use App\Models\Ingreso;
@@ -68,13 +69,16 @@ class ControlIngresoController extends Controller
                 ->values();
         }
 
-        $hoy = Carbon::now(self::TZ)->toDateString();
+        $ahora = Carbon::now(self::TZ);
 
         return Examen::with(['materia', 'ambiente', 'ambientes'])
             // Solo los examenes asignados a este usuario (el administrador ve todos).
             ->controlablesPor($request->user())
-            ->whereDate('fecha', $hoy)
+            ->whereDate('fecha', $ahora->toDateString())
             ->where('estado', '!=', 'cancelado')
+            // Prueba con la licenciada: los examenes que ya terminaron (hora programada +
+            // duracion) no aparecen en Control de ingreso.
+            ->whereRaw('(fecha + hora_inicio + make_interval(mins => COALESCE(duracion_min, 0))) > ?::timestamp', [$ahora->format('Y-m-d H:i:s')])
             ->orderBy('hora_inicio')
             ->orderBy('id')
             ->get()
@@ -97,7 +101,17 @@ class ControlIngresoController extends Controller
         }
         $metodo = $data['metodo'];
 
-        $estudiante = $this->buscarEstudiante($metodo, $data['valor']);
+        // "Datos del estudiante": se prueba como codigo universitario y luego como documento.
+        if ($metodo === 'datos') {
+            $estudiante = $this->buscarEstudiante('codigo', str_replace(' ', '', $data['valor']));
+            if ($estudiante) {
+                $metodo = 'codigo';
+            } elseif ($estudiante = $this->buscarEstudiante('documento', $data['valor'])) {
+                $metodo = 'documento';
+            }
+        } else {
+            $estudiante = $this->buscarEstudiante($metodo, $data['valor']);
+        }
 
         if (! $estudiante) {
             // Sprint 4 (observacion 9): el intento con un codigo o documento que no pertenece a
@@ -245,6 +259,8 @@ class ControlIngresoController extends Controller
             'otro_examen' => $otroExamen,
             'bloqueo_ingreso' => $bloqueoIngreso,
             'tardio' => $tardio,
+            // Metodo con el que se encontro al estudiante (con "Datos del estudiante").
+            'metodo_usado' => $metodo === 'datos' ? 'codigo' : $metodo,
             'ventana' => $this->ventana($examen),
             'intento_registrado' => $intentoRegistrado,
             'mensaje_intento' => $intentoRegistrado ? 'Intento de ingreso no correspondiente registrado en la central de riesgos.' : null,
@@ -455,7 +471,7 @@ class ControlIngresoController extends Controller
     // ---------------- Sprint 4 (observacion 9): CENTRAL DE RIESGOS ----------------
 
     // Tipos de incidencia que se pueden registrar desde la central de riesgos.
-    private const TIPOS_RIESGO = [
+    public const TIPOS_RIESGO = [
         'INTENTO_INDEBIDO' => 'Intento de ingreso indebido',
         'SUPLANTACION' => 'Sospecha de suplantación de identidad',
         'IDENTIFICACION' => 'Problema de identificación',
@@ -1026,14 +1042,55 @@ class ControlIngresoController extends Controller
         }
         if ($examen->iniciado_en) {
             $examen->forceFill(['iniciado_en' => null, 'iniciado_por' => null])->save();
-            Historial::registrar('Deshacer inicio del examen', 'Control de ingreso',
-                'Deshizo el inicio del examen '.$this->nombreExamen($examen).'.', $examen);
+            Historial::registrar('Quitar inicio del examen', 'Control de ingreso',
+                'Quitó el inicio del examen '.$this->nombreExamen($examen).' (se inició por error).', $examen);
         }
 
         return response()->json([
-            'message' => 'Se deshizo el inicio del examen.',
+            'message' => 'Se quitó el inicio del examen.',
             'ventana' => $this->ventana($examen->fresh(['materia', 'cerradoPor', 'iniciadoPor'])),
         ]);
+    }
+
+    // "Datos del estudiante" con un NOMBRE: estudiantes cuyo nombre tiene todas las palabras
+    // escritas (sin importar mayusculas ni tildes). Primero los habilitados de este examen.
+    public function buscarPorNombre(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        $data = $request->validate(['q' => ['required', 'string', 'max:80']], [
+            'q.required' => 'Escriba el nombre del estudiante.',
+        ]);
+        $sinTildes = fn (string $t) => strtr(mb_strtolower($t), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        $palabras = array_values(array_filter(preg_split('/\s+/u', $sinTildes(trim($data['q']))), fn ($p) => mb_strlen($p) >= 2));
+        if (! $palabras) {
+            return response()->json(['message' => 'Escriba al menos un nombre o apellido.', 'estudiantes' => []], 422);
+        }
+
+        $columna = "translate(lower(nombre_completo), 'áéíóúüñ', 'aeiouun')";
+        $consulta = Estudiante::query()->where('activo', true);
+        foreach ($palabras as $p) {
+            $consulta->whereRaw("$columna LIKE ?", ['%'.addcslashes($p, '%_\\').'%']);
+        }
+        $habilitados = Habilitacion::where('examen_id', $examen->id)->where('habilitado', true)->pluck('estudiante_id')->all();
+
+        $estudiantes = $consulta->with(['carrera', 'carreras'])
+            ->orderByRaw('CASE WHEN EXISTS (SELECT 1 FROM habilitaciones h WHERE h.estudiante_id = estudiantes.id AND h.examen_id = ? AND h.habilitado) THEN 0 ELSE 1 END', [$examen->id])
+            ->orderBy('nombre_completo')
+            ->limit(8)
+            ->get()
+            ->map(fn (Estudiante $e) => [
+                'id' => $e->id,
+                'nombre' => $e->nombre_completo,
+                'codigo' => $e->codigo_universitario,
+                'documento' => $e->documento_identidad,
+                'carrera' => BuscarEstudiante::datos($e)['carrera'] ?? null,
+                'habilitado' => in_array($e->id, $habilitados, true),
+            ])
+            ->values();
+
+        return response()->json(['estudiantes' => $estudiantes]);
     }
 
     // Habilitados que todavia no registraron su ingreso ("Ver quienes faltan").
@@ -1128,7 +1185,9 @@ class ControlIngresoController extends Controller
             ->first();
         $ingresados = (int) ($d->total ?? 0);
         $habilitados = Habilitacion::where('examen_id', $examen->id)->where('habilitado', true)->count();
-        $manual = (bool) $examen->ingreso_cerrado_en;
+        // Prueba con la licenciada: el ingreso ya no se cierra a mano (se quito "Cerrar ingreso");
+        // la puerta la cierra el docente y los que no entraron quedan como ausentes.
+        $manual = false;
         $completo = $habilitados > 0 && $ingresados >= $habilitados;
         $estado = $manual ? 'cerrado' : ($completo ? 'completo' : 'abierto');
         $fin = $manual ? $examen->ingreso_cerrado_en : ($completo ? $d->ultimo : null);

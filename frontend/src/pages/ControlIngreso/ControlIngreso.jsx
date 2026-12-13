@@ -3,16 +3,21 @@ import api from '../../api/client';
 import { useAuth } from '../../api/AuthContext';
 import { primerError } from '../../api/errores';
 import Paginacion from '../../components/Paginacion';
-import { IconoTitulo, ClipboardCheckIcon, AlertaIcon, CheckIcon, XIcon, HashIcon, IdCardIcon } from '../../components/Iconos';
+import { IconoTitulo, ClipboardCheckIcon, AlertaIcon, CheckIcon, XIcon, HashIcon, IdCardIcon, UserIcon } from '../../components/Iconos';
 import LectorQR from './LectorQR';
 import EstadoIngreso from './EstadoIngreso';
 import { CajaDuplicado, CajaSituacion, VentanaRiesgo } from './VentanaRiesgo';
 
+// Prueba con la licenciada: codigo universitario, documento de identidad y nombre en un solo
+// buscador ("Datos del estudiante"); el codigo QR sigue aparte.
 const METODOS = [
-  { id: 'codigo', etiqueta: 'Código universitario', corta: 'Código' },
-  { id: 'documento', etiqueta: 'Documento de identidad', corta: 'CI' },
-  { id: 'qr', etiqueta: 'Código QR', corta: 'QR' },
+  { id: 'datos', etiqueta: 'Datos del estudiante', corta: 'Datos del estudiante' },
+  { id: 'qr', etiqueta: 'Código QR', corta: 'Código QR' },
 ];
+const MSG_VACIO = 'Escribe el código universitario, el CI o el nombre del estudiante.';
+
+// Texto con letras y sin numeros: se busca por nombre.
+const esNombre = (t) => /\p{L}/u.test(t) && !/\d/.test(t);
 
 const POR_PAGINA = 10;
 // Prueba con la licenciada: con 10 filas la pantalla quedaba muy cargada.
@@ -27,6 +32,7 @@ const TONOS = {
 };
 
 function IconoMetodo({ id, size = 16 }) {
+  if (id === 'datos') return <UserIcon size={size} />;
   if (id === 'codigo') return <HashIcon size={size} />;
   if (id === 'documento') return <IdCardIcon size={size} />;
   return (
@@ -93,6 +99,8 @@ const esTactil = () => {
 function limpiarValor(metodo, texto) {
   if (metodo === 'codigo') return texto.replace(/[^A-Za-z0-9]/g, '').slice(0, 15);
   if (metodo === 'documento') return texto.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 15);
+  // Datos del estudiante: codigo, documento (con complemento) o nombre con tildes.
+  if (metodo === 'datos') return texto.replace(/[^\p{L}0-9 .]/gu, '').replace(/\s{2,}/g, ' ').slice(0, 60);
   return texto.slice(0, 200);
 }
 
@@ -107,7 +115,10 @@ export default function ControlIngreso() {
   const [examenes, setExamenes] = useState([]);
   const [cargandoExamenes, setCargandoExamenes] = useState(true);
   const [examenId, setExamenId] = useState('');
-  const [metodo, setMetodo] = useState('codigo');
+  const [metodo, setMetodo] = useState('datos');
+  // Varios estudiantes con el nombre buscado: se elige uno de la lista.
+  const [candidatos, setCandidatos] = useState(null);
+  const [buscandoNombre, setBuscandoNombre] = useState(false);
   const [valor, setValor] = useState('');
   const [errores, setErrores] = useState({});
   const [errorQr, setErrorQr] = useState('');
@@ -158,7 +169,16 @@ export default function ControlIngreso() {
     return api
       .get('/control-ingreso/examenes')
       .then((res) => {
-        setExamenes(res.data);
+        // Los examenes que terminaron salen de la lista; si es el que esta elegido, se mantiene
+        // en pantalla (muestra "Examen terminado") hasta que se elija otro.
+        setExamenes((antes) => {
+          const actual = examenActual.current;
+          if (actual && !res.data.some((ex) => String(ex.id) === actual)) {
+            const elegido = antes.find((ex) => String(ex.id) === actual);
+            if (elegido) return [...res.data, elegido];
+          }
+          return res.data;
+        });
         setErrorExamenes('');
       })
       .catch((err) => setErrorExamenes(primerError(err)))
@@ -208,6 +228,7 @@ export default function ControlIngreso() {
   }, [examenId, cargarListas]);
 
   function limpiarResultados() {
+    setCandidatos(null);
     setVentana(null);
     setConSalida(false);
     setObservacion('');
@@ -246,7 +267,7 @@ export default function ControlIngreso() {
     const nuevos = {};
     if (!examenId) nuevos.examen = 'Seleccione un examen.';
     if (metodoUsado !== 'qr' && !valorUsado.trim()) {
-      nuevos.valor = 'Ingrese el código universitario o documento de identidad.';
+      nuevos.valor = MSG_VACIO;
     }
     setErrores(nuevos);
     setErrorQr('');
@@ -268,7 +289,8 @@ export default function ControlIngreso() {
         valor: valorUsado.trim(),
       });
       const d = res.data;
-      setResultado({ ...d, metodoUsado, registrado: false });
+      // Con "Datos del estudiante" el servidor dice si lo encontro por codigo o por documento.
+      setResultado({ ...d, metodoUsado: d.metodo_usado ?? metodoUsado, registrado: false });
       // Prueba con la licenciada: con un estudiante habilitado no se vuelve al campo. En el
       // celular se cierra el teclado y la pantalla baja al boton "Registrar ingreso"; en la
       // computadora el boton queda enfocado (Enter registra).
@@ -347,7 +369,53 @@ export default function ControlIngreso() {
       setEscaneando(true);
       return;
     }
+    const texto = valor.trim();
+    if (metodo === 'datos' && texto && esNombre(texto)) {
+      buscarPorNombre(texto);
+      return;
+    }
+    if (metodo === 'datos' && texto.length > 15) {
+      setErrores({ valor: 'El código universitario o CI admite como máximo 15 caracteres.' });
+      return;
+    }
+    setCandidatos(null);
     verificar(metodo, valor);
+  }
+
+  // Datos del estudiante con un nombre: si hay uno solo se verifica directo; si hay varios,
+  // se muestra la lista para elegir.
+  async function buscarPorNombre(texto) {
+    if (!examenId) {
+      setErrores({ examen: 'Seleccione un examen.' });
+      return;
+    }
+    setErrores({});
+    setCandidatos(null);
+    setResultado(null);
+    setNota(null);
+    setNoEncontrado(null);
+    setBuscandoNombre(true);
+    try {
+      const { data } = await api.get(`/control-ingreso/examenes/${examenId}/buscar-estudiante`, { params: { q: texto } });
+      const lista = data.estudiantes ?? [];
+      if (!lista.length) {
+        setErrores({ valor: `No se encontró ningún estudiante con el nombre "${texto}".` });
+      } else if (lista.length === 1) {
+        await verificar('codigo', lista[0].codigo);
+      } else {
+        setCandidatos({ texto, lista });
+        if (esTactil()) campoRef.current?.blur();
+      }
+    } catch (err) {
+      setErrores({ valor: primerError(err, 'No se pudo buscar al estudiante.') });
+    } finally {
+      setBuscandoNombre(false);
+    }
+  }
+
+  function elegirCandidato(est) {
+    setCandidatos(null);
+    verificar('codigo', est.codigo);
   }
 
   function qrLeido(texto) {
@@ -668,7 +736,7 @@ export default function ControlIngreso() {
         {/* Metodo de verificacion */}
         {puedeRegistrar && !examenTerminado && (
           <form ref={formRef} onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
-            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
               {METODOS.map((m) => (
                 <button
                   key={m.id}
@@ -700,19 +768,13 @@ export default function ControlIngreso() {
                     id="busqueda"
                     ref={campoRef}
                     className={`input !pl-10 text-base tracking-wide ${errores.valor ? 'input-error' : ''}`}
-                    placeholder={
-                      porRegistrar
-                        ? 'Primero registra el ingreso de abajo'
-                        : metodo === 'codigo'
-                          ? 'Código universitario'
-                          : 'Documento de identidad'
-                    }
+                    placeholder={porRegistrar ? 'Primero registra el ingreso de abajo' : 'Código universitario, CI o nombre'}
                     readOnly={porRegistrar}
                     value={valor}
                     onChange={(e) => setValor(limpiarValor(metodo, e.target.value))}
                     autoComplete="off"
                     autoFocus
-                    maxLength={15}
+                    maxLength={60}
                   />
                 </div>
               ) : (
@@ -727,10 +789,10 @@ export default function ControlIngreso() {
               {!porRegistrar && (
                 <button
                   type="submit"
-                  disabled={verificando}
+                  disabled={verificando || buscandoNombre}
                   className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-6 py-2.5 shadow-glow disabled:opacity-60"
                 >
-                  {verificando ? 'Verificando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
+                  {verificando || buscandoNombre ? 'Buscando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
                 </button>
               )}
               <button
@@ -742,6 +804,41 @@ export default function ControlIngreso() {
               </button>
             </div>
             {errores.valor && <p className="text-red-500 text-xs mt-1.5">{errores.valor}</p>}
+
+            {/* Varios estudiantes con ese nombre: se elige uno (primero los habilitados del examen). */}
+            {candidatos && (
+              <div className="mt-4 rounded-xl border border-kairos-200 bg-kairos-50 p-3">
+                <p className="mb-2 px-1 text-sm font-semibold text-kairos-800">
+                  {candidatos.lista.length === 8 ? 'Varios' : candidatos.lista.length} estudiantes con &quot;{candidatos.texto}&quot;. Elige uno:
+                </p>
+                <div className="grid grid-cols-1 gap-2">
+                  {candidatos.lista.map((est) => (
+                    <button
+                      key={est.id}
+                      type="button"
+                      onClick={() => elegirCandidato(est)}
+                      className="flex w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-left transition hover:border-kairos-300 hover:bg-kairos-50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold leading-snug text-gray-800">{est.nombre}</span>
+                        <span className="block truncate text-xs text-gray-500">
+                          {est.codigo} · CI {est.documento || 'no registrado'}
+                          {est.carrera ? ` · ${est.carrera}` : ''}
+                        </span>
+                      </span>
+                      {est.habilitado ? (
+                        <span className="shrink-0 rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Habilitado</span>
+                      ) : (
+                        <span className="shrink-0 rounded-full border border-gray-300 bg-gray-50 px-2 py-0.5 text-[11px] font-semibold text-gray-600">No habilitado</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {candidatos.lista.length === 8 && (
+                  <p className="mt-2 px-1 text-xs text-gray-500">Se muestran los 8 primeros. Escribe también el apellido para afinar la búsqueda.</p>
+                )}
+              </div>
+            )}
           </form>
         )}
       </div>

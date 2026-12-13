@@ -108,6 +108,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/examenes/{examen}/tardios', [ControlIngresoController::class, 'tardios'])->middleware('permiso:control_ingreso.registrar');
         Route::post('/examenes/{examen}/iniciar', [ControlIngresoController::class, 'iniciarExamen'])->middleware('permiso:control_ingreso.registrar');
         Route::post('/examenes/{examen}/deshacer-inicio', [ControlIngresoController::class, 'deshacerInicio'])->middleware('permiso:control_ingreso.registrar');
+        Route::get('/examenes/{examen}/buscar-estudiante', [ControlIngresoController::class, 'buscarPorNombre'])->middleware('permiso:control_ingreso.registrar');
         Route::get('/examenes/{examen}/faltantes', [ControlIngresoController::class, 'faltantes'])->middleware('permiso:control_ingreso.ver');
 
         // Ambientes (ambiente de destino en "Registrar situación excepcional").
@@ -168,6 +169,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/examenes', [ReporteController::class, 'examenes']);
         Route::get('/asistencia/{examen}', [ReporteController::class, 'asistencia']);
         Route::get('/ausentismo/{examen}', [ReporteController::class, 'ausentismo']);
+        // Reporte de examen (resumen, asistentes, ausentes y central de riesgos).
+        Route::get('/examen/{examen}', [ReporteController::class, 'examenCompleto']);
         Route::get('/intentos', [ReporteController::class, 'intentos']);
         Route::get('/registrados', [ReporteController::class, 'registrados']);
     });

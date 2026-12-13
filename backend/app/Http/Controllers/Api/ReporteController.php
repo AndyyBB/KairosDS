@@ -110,6 +110,130 @@ class ReporteController extends Controller
         ]);
     }
 
+    // Reporte de examen (prueba con la licenciada): reporte completo de un examen con el
+    // resumen general, los asistentes (a tiempo / tardios), los ausentes y la central de
+    // riesgos (riesgo alto y medio, con o sin incidencia).
+    public function examenCompleto(Request $request, Examen $examen)
+    {
+        $examen->loadMissing(['materia', 'ambiente', 'ambientes', 'creador', 'iniciadoPor']);
+
+        $habilitaciones = Habilitacion::with(['estudiante.carreras', 'estudiante.carrera'])
+            ->where('examen_id', $examen->id)
+            ->where('habilitado', true)
+            ->get();
+        $ingresos = Ingreso::with(['habilitacion.estudiante.carreras', 'habilitacion.estudiante.carrera', 'ambiente', 'expulsion', 'usuario'])
+            ->whereHas('habilitacion', fn ($q) => $q->where('examen_id', $examen->id))
+            ->orderBy('fecha_hora_ingreso')
+            ->orderBy('id')
+            ->get();
+
+        // Asistentes (a tiempo o tardios).
+        $asistentes = $ingresos->values()->map(function (Ingreso $i, $n) {
+            $e = $i->habilitacion?->estudiante;
+            $d = $e ? BuscarEstudiante::datos($e) : [];
+
+            return [
+                'n' => $n + 1,
+                'nombre' => $d['nombre_completo'] ?? '',
+                'codigo' => $d['codigo_universitario'] ?? '',
+                'documento' => $d['documento_identidad'] ?? '',
+                'carrera' => $d['carrera'] ?? '',
+                'hora_ingreso' => Formato::hora($i->fecha_hora_ingreso),
+                'minutos_tarde' => (int) $i->minutos_tarde,
+                'llegada' => $i->minutos_tarde > 0 ? "Tardío · {$i->minutos_tarde} min" : 'A tiempo',
+                'ambiente' => $i->ambiente?->nombre,
+                'registrado_por' => $i->usuario?->nombre_completo,
+                'observacion' => $i->expulsion ? 'Expulsado a las '.Formato::hora($i->expulsion->fecha_hora) : '',
+            ];
+        });
+
+        // Ausentes: habilitados sin ingreso.
+        $conIngreso = $ingresos->pluck('habilitacion_id')->all();
+        $ausentes = $habilitaciones
+            ->reject(fn ($h) => in_array($h->id, $conIngreso, true) || ! $h->estudiante)
+            ->map(fn ($h) => BuscarEstudiante::datos($h->estudiante))
+            ->sortBy('nombre_completo', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(fn ($d, $n) => [
+                'n' => $n + 1,
+                'nombre' => $d['nombre_completo'],
+                'codigo' => $d['codigo_universitario'],
+                'documento' => $d['documento_identidad'],
+                'carrera' => $d['carrera'],
+                'correo' => $d['correo_institucional'],
+            ]);
+
+        // Central de riesgos del examen.
+        $intentos = IntentoIngreso::with(['estudiante', 'usuario', 'incidencia.tipoIncidencia', 'incidencia.usuario'])
+            ->where('examen_id', $examen->id)
+            ->orderBy('fecha_hora')
+            ->orderBy('id')
+            ->get()
+            ->values()
+            ->map(function (IntentoIngreso $i, $n) {
+                $inc = $i->incidencia;
+                $codigoTipo = $inc?->tipoIncidencia?->codigo;
+
+                return [
+                    'n' => $n + 1,
+                    'hora' => Formato::hora($i->fecha_hora),
+                    'codigo' => $i->codigo_ingresado ?: $i->estudiante?->codigo_universitario,
+                    'nombre' => $i->estudiante?->nombre_completo ?? 'Persona no registrada',
+                    'motivo' => $this->motivoIntento($i->motivo_rechazo),
+                    'nivel' => Riesgo::nivel($i->motivo_rechazo),
+                    'incidencia' => $inc
+                        ? (ControlIngresoController::TIPOS_RIESGO[$codigoTipo] ?? $inc->tipoIncidencia?->descripcion ?? 'Incidencia')
+                        : 'Sin incidencia',
+                    'descripcion' => $inc ? (string) Riesgo::limpiarDescripcion($inc->descripcion) : '',
+                    'verificado_por' => $i->usuario?->nombre_completo,
+                    'con_incidencia' => (bool) $inc,
+                ];
+            });
+
+        $habilitados = $habilitaciones->count();
+        $tardios = $asistentes->filter(fn ($f) => $f['minutos_tarde'] > 0)->count();
+        $inicio = Carbon::parse($examen->fecha->format('Y-m-d').' '.substr((string) $examen->hora_inicio, 0, 5), 'America/La_Paz');
+        $fin = $inicio->copy()->addMinutes((int) $examen->duracion_min);
+        $iniciado = $examen->iniciado_en ? Carbon::parse($examen->iniciado_en)->setTimezone('America/La_Paz') : null;
+
+        Historial::registrar('Generar reporte', 'Reportes', 'Reporte de examen de '.Historial::examen($examen));
+
+        return response()->json([
+            'examen' => Formato::examen($examen) + [
+                'tipo' => $examen->tipo_nombre,
+                'docente' => $examen->creador?->nombre_completo,
+                'fin' => $fin->format('H:i'),
+                'inicio_real' => $iniciado?->format('H:i'),
+                'iniciado_por' => $examen->iniciadoPor?->nombre_completo,
+            ],
+            'resumen' => [
+                'habilitados' => $habilitados,
+                'asistentes' => $asistentes->count(),
+                'a_tiempo' => $asistentes->count() - $tardios,
+                'tardios' => $tardios,
+                'ausentes' => $ausentes->count(),
+                'porcentaje_asistencia' => $this->porcentaje($asistentes->count(), $habilitados),
+                'porcentaje_ausentismo' => $this->porcentaje($ausentes->count(), $habilitados),
+                'primer_ingreso' => $asistentes->first()['hora_ingreso'] ?? null,
+                'ultimo_ingreso' => $asistentes->last()['hora_ingreso'] ?? null,
+                'duracion_ingreso' => $ingresos->count() > 1
+                    ? (int) round(($ingresos->last()->fecha_hora_ingreso->getTimestamp() - $ingresos->first()->fecha_hora_ingreso->getTimestamp()) / 60)
+                    : null,
+                'expulsados' => $asistentes->filter(fn ($f) => $f['observacion'] !== '')->count(),
+                'intentos' => $intentos->count(),
+                'riesgo_alto' => $intentos->where('nivel', 'Alto')->count(),
+                'riesgo_medio' => $intentos->where('nivel', 'Medio')->count(),
+                'con_incidencia' => $intentos->where('con_incidencia', true)->count(),
+                'sin_incidencia' => $intentos->where('con_incidencia', false)->count(),
+                'por_motivo' => $intentos->countBy('motivo')->map(fn ($c, $m) => ['motivo' => $m, 'cantidad' => $c])->sortByDesc('cantidad')->values(),
+            ],
+            'asistentes' => $asistentes,
+            'ausentes' => $ausentes,
+            'intentos' => $intentos,
+            'generado' => Formato::generado($request->user()),
+        ]);
+    }
+
     // HU-20
     public function ausentismo(Request $request, Examen $examen)
     {

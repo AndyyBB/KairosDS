@@ -5,7 +5,8 @@ import { primerError } from '../../api/errores';
 // Estado del ingreso y del examen (Control de ingreso). Prueba con la licenciada:
 // - El examen empieza cuando se toca "Iniciar examen" (no a la hora programada): mientras
 //   tanto todos entran a tiempo; despues, los que llegan entran como tardios (con incidencia).
-// - Para que nadie mas entre se cierra el ingreso ("cerrar la puerta").
+// - Ya no hay "Cerrar ingreso": la puerta la cierra el docente; los que no entraron quedan
+//   como ausentes.
 // - El reloj muestra cuanto falta para que termine el examen, que termina a la hora
 //   programada (inicio programado + duracion) aunque se haya iniciado despues.
 // - Poco texto: estado, contador, reloj y botones de accion.
@@ -48,14 +49,12 @@ const PUNTO = {
 export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCambio, onAviso }) {
   const ahora = useAhora(ventana);
   const [trabajando, setTrabajando] = useState('');
-  const [confirmarCierre, setConfirmarCierre] = useState(false);
   const [confirmarDeshacer, setConfirmarDeshacer] = useState(false);
   const [verFaltantes, setVerFaltantes] = useState(false);
 
   if (!ventana) return null;
 
   const iniciado = Boolean(ventana.iniciado);
-  const abierto = ventana.estado === 'abierto';
   const restante = ventana.fin_iso ? (Date.parse(ventana.fin_iso) - ahora) / 1000 : null;
   // Prueba con la licenciada: el examen termina a la hora programada + duracion (se haya
   // iniciado o no). Terminado, ya no se registran ingresos ni se cambia su estado.
@@ -168,33 +167,13 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
                 Ver quiénes faltan ({ventana.faltan})
               </button>
             )}
-            {abierto && !terminado && (
-              <button
-                type="button"
-                disabled={Boolean(trabajando)}
-                onClick={() => setConfirmarCierre(true)}
-                className={`${accion} border-red-300 text-red-700 hover:bg-red-50`}
-              >
-                Cerrar ingreso
-              </button>
-            )}
-            {ventana.estado === 'cerrado' && !terminado && (
-              <button
-                type="button"
-                disabled={Boolean(trabajando)}
-                onClick={() => llamar(() => api.post(`/control-ingreso/examenes/${examenId}/reabrir-ingreso`), 'reabrir')}
-                className={`${accion} border-kairos-200 text-kairos-700 hover:bg-kairos-50`}
-              >
-                {trabajando === 'reabrir' ? 'Reabriendo...' : 'Reabrir ingreso'}
-              </button>
-            )}
             {iniciado && !terminado && !confirmarDeshacer && (
               <button
                 type="button"
                 onClick={() => setConfirmarDeshacer(true)}
                 className={`${accion} border-gray-300 text-gray-600 hover:bg-gray-50 sm:ml-auto`}
               >
-                Deshacer inicio
+                Se inició por error
               </button>
             )}
           </div>
@@ -203,17 +182,14 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
           {/* Confirmacion de "Deshacer inicio" en su propio recuadro. */}
           {iniciado && !terminado && confirmarDeshacer && (
             <div className="mt-3 rounded-lg border border-gray-300 bg-gray-50 px-4 py-3">
-              <p className="text-sm font-semibold text-gray-800">¿Deshacer el inicio del examen?</p>
-              <p className="mt-1 text-xs leading-relaxed text-gray-600">
-                El reloj se detiene y los que lleguen vuelven a entrar a tiempo. Los ingresos tardíos ya registrados se mantienen.
-              </p>
-              <div className="mt-3 flex flex-wrap justify-end gap-2.5">
+              <p className="text-sm font-semibold text-gray-800">¿Quitar el inicio del examen?</p>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setConfirmarDeshacer(false)}
                   className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
                 >
-                  Cancelar
+                  No, seguir
                 </button>
                 <button
                   type="button"
@@ -224,7 +200,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
                   }}
                   className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
-                  {trabajando === 'deshacer' ? 'Deshaciendo...' : 'Sí, deshacer inicio'}
+                  {trabajando === 'deshacer' ? 'Quitando...' : 'Sí, quitar'}
                 </button>
               </div>
             </div>
@@ -232,25 +208,13 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
         </>
       )}
 
-      {confirmarCierre && (
-        <VentanaFaltantes
-          examenId={examenId}
-          cerrar
-          ventana={ventana}
-          trabajando={trabajando === 'cerrar'}
-          onConfirmar={async () => {
-            if (await llamar(() => api.post(`/control-ingreso/examenes/${examenId}/cerrar-ingreso`), 'cerrar')) setConfirmarCierre(false);
-          }}
-          onSalir={() => setConfirmarCierre(false)}
-        />
-      )}
       {verFaltantes && <VentanaFaltantes examenId={examenId} ventana={ventana} onSalir={() => setVerFaltantes(false)} />}
     </div>
   );
 }
 
-// Lista de habilitados que todavia no ingresaron. Con "cerrar", tambien confirma el cierre.
-function VentanaFaltantes({ examenId, ventana, cerrar = false, trabajando = false, onConfirmar, onSalir }) {
+// Lista de habilitados que todavia no ingresaron ("Ver quienes faltan").
+function VentanaFaltantes({ examenId, ventana, onSalir }) {
   const [lista, setLista] = useState(null);
   const [error, setError] = useState('');
 
@@ -273,22 +237,12 @@ function VentanaFaltantes({ examenId, ventana, cerrar = false, trabajando = fals
       onMouseDown={(e) => e.target === e.currentTarget && onSalir()}
     >
       <div role="dialog" aria-modal="true" className="w-full max-w-md overflow-hidden rounded-2xl bg-white text-gray-800 shadow-2xl">
-        <div className={`px-5 py-4 font-bold ${cerrar ? 'bg-red-50 text-red-800' : 'bg-kairos-50 text-kairos-800'}`}>
-          {cerrar ? '¿Cerrar el ingreso?' : `Aún no ingresaron (${ventana.faltan})`}
-        </div>
+        <div className="px-5 py-4 font-bold bg-kairos-50 text-kairos-800">Aún no ingresaron ({ventana.faltan})</div>
         <div className="px-5 py-4 text-sm">
-          {cerrar && (
-            <p className="mb-3 leading-relaxed text-gray-700">
-              Ingresaron <b>{ventana.ingresados} de {ventana.habilitados}</b> habilitados. Después de cerrar, nadie más podrá
-              registrar su ingreso a este examen y cada intento quedará en la central de riesgos como <b>&quot;Ingreso cerrado&quot;</b>.
-              Se puede reabrir después.
-            </p>
-          )}
           {error && <p className="text-red-600">{error}</p>}
           {!error && lista === null && <p className="text-gray-400">Cargando...</p>}
           {lista && lista.length > 0 && (
             <div className="max-h-64 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2">
-              {cerrar && <p className="mb-1 text-[11px] font-bold uppercase text-gray-500">Aún no ingresaron ({lista.length})</p>}
               {lista.map((e) => (
                 <div key={e.codigo} className="flex justify-between gap-3 py-1 text-[13px]">
                   <span className="truncate">{e.nombre}</span>
@@ -298,20 +252,10 @@ function VentanaFaltantes({ examenId, ventana, cerrar = false, trabajando = fals
             </div>
           )}
           {lista && lista.length === 0 && <p className="text-gray-500">Ingresaron todos los habilitados.</p>}
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-4 flex justify-end">
             <button type="button" onClick={onSalir} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-              {cerrar ? 'Cancelar' : 'Cerrar'}
+              Cerrar
             </button>
-            {cerrar && (
-              <button
-                type="button"
-                onClick={onConfirmar}
-                disabled={trabajando}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-              >
-                {trabajando ? 'Cerrando...' : 'Cerrar ingreso'}
-              </button>
-            )}
           </div>
         </div>
       </div>

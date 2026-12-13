@@ -30,6 +30,7 @@ import RegistrarExpulsion from './pages/Incidencias/RegistrarExpulsion';
 import RegistrarSituacion from './pages/Incidencias/RegistrarSituacion';
 import RegistrarIncidencia from './pages/Incidencias/RegistrarIncidencia';
 import ReporteAsistencia from './pages/Reportes/ReporteAsistencia';
+import ReporteExamen from './pages/Reportes/ReporteExamen';
 import ReporteAusentismo from './pages/Reportes/ReporteAusentismo';
 import ReporteIntentos from './pages/Reportes/ReporteIntentos';
 import ReporteRegistrados from './pages/Reportes/ReporteRegistrados';
@@ -133,6 +134,7 @@ export default function App() {
 
         {/* Sprint 3: Reportes (HU-19, HU-20, HU-21, HU-22): Administrador y Docente */}
         <Route path="reportes" element={<EntrarModulo base="/reportes" />} />
+        <Route path="reportes/examen" element={<RutaPermiso roles={['administrador', 'docente']}><ReporteExamen /></RutaPermiso>} />
         <Route path="reportes/asistencia" element={<RutaPermiso roles={['administrador', 'docente']}><ReporteAsistencia /></RutaPermiso>} />
         <Route path="reportes/ausentismo" element={<RutaPermiso roles={['administrador', 'docente']}><ReporteAusentismo /></RutaPermiso>} />
         <Route path="reportes/intentos" element={<RutaPermiso roles={['administrador', 'docente']}><ReporteIntentos /></RutaPermiso>} />

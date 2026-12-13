@@ -48,7 +48,9 @@ function descargar(blob, nombre) {
 
 export async function exportarPDF(r) {
   const { jsPDF, autoTable } = await import('../vendor/jspdf');
-  const horizontal = r.columnas.length > 6;
+  // Reporte de examen: varias tablas (secciones), una despues de otra.
+  const tablas = r.secciones ?? [{ columnas: r.columnas, filas: r.filas, totales: r.totales }];
+  const horizontal = tablas.some((t) => t.columnas.length > 6);
   const doc = new jsPDF({ orientation: horizontal ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
   const ancho = doc.internal.pageSize.getWidth();
   let y = 16;
@@ -83,22 +85,40 @@ export async function exportarPDF(r) {
     y += 4.5 * partes.length;
   });
 
-  const cuerpo = r.filas.map((f) => r.columnas.map((c) => String(valorCelda(f, c))));
-  const pie = r.totales ? [r.columnas.map((c, i) => (i === 0 ? 'Total' : String(r.totales[c.campo] ?? '')))] : undefined;
+  let inicioTabla = y + 2;
+  tablas.forEach((t) => {
+    if (t.titulo) {
+      // Titulo de la seccion; si queda muy abajo, pasa a la pagina siguiente.
+      if (inicioTabla > doc.internal.pageSize.getHeight() - 40) {
+        doc.addPage();
+        inicioTabla = 18;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(...TEAL);
+      doc.text(`${t.titulo} (${t.filas.length})`, 14, inicioTabla + 4);
+      inicioTabla += 7;
+    }
+    const cuerpo = t.filas.length
+      ? t.filas.map((f) => t.columnas.map((c) => String(valorCelda(f, c))))
+      : [[t.vacio ?? 'Sin datos.', ...t.columnas.slice(1).map(() => '')]];
+    const pie = t.totales ? [t.columnas.map((c, i) => (i === 0 ? 'Total' : String(t.totales[c.campo] ?? '')))] : undefined;
 
-  autoTable(doc, {
-    startY: y + 2,
-    head: [r.columnas.map((c) => c.titulo)],
-    body: cuerpo,
-    foot: pie,
-    showFoot: 'lastPage',
-    theme: 'grid',
-    styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, lineColor: [210, 225, 225], lineWidth: 0.1, textColor: 40 },
-    headStyles: { fillColor: TEAL, textColor: 255, fontStyle: 'bold' },
-    footStyles: { fillColor: [238, 252, 251], textColor: 30, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [247, 252, 252] },
-    columnStyles: Object.fromEntries(r.columnas.map((c, i) => [i, c.numero ? { halign: 'right' } : {}])),
-    margin: { left: 14, right: 14, bottom: 14 },
+    autoTable(doc, {
+      startY: inicioTabla,
+      head: [t.columnas.map((c) => c.titulo)],
+      body: cuerpo,
+      foot: pie,
+      showFoot: 'lastPage',
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, lineColor: [210, 225, 225], lineWidth: 0.1, textColor: 40 },
+      headStyles: { fillColor: TEAL, textColor: 255, fontStyle: 'bold' },
+      footStyles: { fillColor: [238, 252, 251], textColor: 30, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [247, 252, 252] },
+      columnStyles: Object.fromEntries(t.columnas.map((c, i) => [i, c.numero ? { halign: 'right' } : {}])),
+      margin: { left: 14, right: 14, bottom: 14 },
+    });
+    inicioTabla = doc.lastAutoTable.finalY + 8;
   });
 
   // Pie de pagina con el numero de pagina (cuando ya se conoce el total).
@@ -230,18 +250,34 @@ export function exportarExcel(r) {
   [r.subtitulo, ...(r.filtros?.length ? [`Filtros: ${r.filtros.join(' · ')}`] : []), ...(r.resumen ?? []), textoGenerado(r.generado)]
     .filter(Boolean)
     .forEach((l) => agregar([[l, 4]]));
-  fila += 1; // fila en blanco
-  const filaEncabezado = fila + 1;
-  agregar(r.columnas.map((c) => [c.titulo, 2]));
-  r.filas.forEach((f) => agregar(r.columnas.map((c) => [valorCelda(f, c), 0])));
-  if (r.totales) agregar(r.columnas.map((c, i) => [i === 0 ? 'Total' : r.totales[c.campo] ?? '', 3]));
+  // Reporte de examen: varias tablas (secciones) en la misma hoja, una debajo de otra.
+  const tablas = r.secciones ?? [{ columnas: r.columnas, filas: r.filas, totales: r.totales }];
+  let filaEncabezado = 0;
+  tablas.forEach((t) => {
+    fila += 1; // fila en blanco
+    if (t.titulo) agregar([[`${t.titulo} (${t.filas.length})`, 5]]);
+    if (!filaEncabezado) filaEncabezado = fila + 1;
+    agregar(t.columnas.map((c) => [c.titulo, 2]));
+    if (!t.filas.length && t.vacio) agregar([[t.vacio, 4]]);
+    t.filas.forEach((f) => agregar(t.columnas.map((c) => [valorCelda(f, c), 0])));
+    if (t.totales) agregar(t.columnas.map((c, i) => [i === 0 ? 'Total' : t.totales[c.campo] ?? '', 3]));
+  });
 
-  const anchos = r.columnas.map((c) =>
-    Math.min(60, Math.max(String(c.titulo).length, ...r.filas.map((f) => String(valorCelda(f, c)).length)) + 3)
+  const maxCols = Math.max(...tablas.map((t) => t.columnas.length));
+  const anchos = Array.from({ length: maxCols }, (_, i) =>
+    Math.min(
+      60,
+      Math.max(
+        8,
+        ...tablas.flatMap((t) => (t.columnas[i] ? [String(t.columnas[i].titulo).length, ...t.filas.map((f) => String(valorCelda(f, t.columnas[i])).length)] : []))
+      ) + 3
+    )
   );
+  // Con una sola tabla se fija el encabezado al bajar; con varias, no.
+  const panel = r.secciones ? '' : `<pane ySplit="${filaEncabezado}" topLeftCell="A${filaEncabezado + 1}" activePane="bottomLeft" state="frozen"/>`;
   const hoja = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetViews><sheetView workbookViewId="0"><pane ySplit="${filaEncabezado}" topLeftCell="A${filaEncabezado + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetViews><sheetView workbookViewId="0">${panel}</sheetView></sheetViews>
 <cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
 <sheetData>${filasXml.join('')}</sheetData>
 </worksheet>`;

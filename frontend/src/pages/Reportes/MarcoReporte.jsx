@@ -22,9 +22,15 @@ function BotonExportar({ onClick, children, tono, deshabilitado }) {
 // "Generar reporte", cabecera del reporte, exportacion a PDF / Excel, resumen y tabla.
 // reporte = { titulo, subtitulo, filtros, resumen, generado, columnas, filas, totales, archivo, hoja,
 //             chips (nodos), avisos (textos), vacio }
+// o, con varias tablas (Reporte de examen): { ..., panel (nodo), secciones: [{ titulo, columnas, filas, vacio }] }
 export default function MarcoReporte({ titulo, descripcion, filtros, onGenerar, generando, error, onCerrarError, reporte }) {
   const [exportando, setExportando] = useState('');
   const [errorExportar, setErrorExportar] = useState('');
+  // Reporte de examen: varias tablas (secciones) que se ven por pestanas y se exportan todas.
+  const [seccion, setSeccion] = useState(0);
+  const secciones = reporte?.secciones ?? null;
+  const actual = secciones ? secciones[Math.min(seccion, secciones.length - 1)] : null;
+  const sinDatos = secciones ? false : !reporte?.filas?.length;
 
   async function exportar(tipo) {
     setErrorExportar('');
@@ -79,14 +85,14 @@ export default function MarcoReporte({ titulo, descripcion, filtros, onGenerar, 
             <div className="flex gap-2">
               <BotonExportar
                 onClick={() => exportar('pdf')}
-                deshabilitado={Boolean(exportando) || !reporte.filas.length}
+                deshabilitado={Boolean(exportando) || sinDatos}
                 tono="border-red-500 text-red-600 hover:bg-red-50"
               >
                 <span className="text-xs font-bold">PDF</span> {exportando === 'pdf' ? 'Exportando...' : 'Exportar PDF'}
               </BotonExportar>
               <BotonExportar
                 onClick={() => exportar('excel')}
-                deshabilitado={Boolean(exportando) || !reporte.filas.length}
+                deshabilitado={Boolean(exportando) || sinDatos}
                 tono="border-green-600 text-green-700 hover:bg-green-50"
               >
                 <span className="text-xs font-bold">XLS</span> {exportando === 'excel' ? 'Exportando...' : 'Exportar Excel'}
@@ -98,8 +104,31 @@ export default function MarcoReporte({ titulo, descripcion, filtros, onGenerar, 
             <p key={a} className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">{a}</p>
           ))}
           {reporte.chips && <div className="flex flex-wrap gap-2 mb-4">{reporte.chips}</div>}
+          {reporte.panel}
 
-          <TablaDatos columnas={reporte.columnas} filas={reporte.filas} totales={reporte.totales} vacio={reporte.vacio} minimo={reporte.minimo ?? 'min-w-[820px]'} />
+          {secciones ? (
+            <>
+              <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Secciones del reporte">
+                {secciones.map((sec, i) => (
+                  <button
+                    key={sec.titulo}
+                    type="button"
+                    role="tab"
+                    aria-selected={sec === actual}
+                    onClick={() => setSeccion(i)}
+                    className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                      sec === actual ? 'border-kairos-200 bg-kairos-50 text-kairos-800 font-semibold' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    {sec.titulo} ({sec.filas.length})
+                  </button>
+                ))}
+              </div>
+              <TablaDatos columnas={actual.columnas} filas={actual.filas} vacio={actual.vacio} minimo={actual.minimo ?? 'min-w-[820px]'} />
+            </>
+          ) : (
+            <TablaDatos columnas={reporte.columnas} filas={reporte.filas} totales={reporte.totales} vacio={reporte.vacio} minimo={reporte.minimo ?? 'min-w-[820px]'} />
+          )}
         </section>
       )}
     </div>

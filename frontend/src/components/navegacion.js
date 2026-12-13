@@ -124,8 +124,10 @@ export const MODULOS = [
     label: 'Reportes',
     seccion: 'Control y seguimiento',
     icon: ReporteIcon,
-    descripcion: 'Asistencia, ausentismo, intentos indebidos y registrados por examen.',
+    descripcion: 'Reporte completo del examen, asistencia, ausentismo, central de riesgos y registrados.',
     items: [
+      // Prueba con la licenciada: reporte completo de un examen.
+      { to: '/reportes/examen', label: 'Reporte de examen', roles: ['administrador', 'docente'] },
       { to: '/reportes/asistencia', label: 'Reporte de asistencia', roles: ['administrador', 'docente'], hu: 'HU-19' },
       { to: '/reportes/ausentismo', label: 'Reporte de ausentismo', roles: ['administrador', 'docente'], hu: 'HU-20' },
       // Presentacion final: el reporte de intentos de ingreso indebido pasa a llamarse "Central de riesgos".
