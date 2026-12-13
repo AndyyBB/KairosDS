@@ -106,6 +106,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/examenes/{examen}/cerrar-ingreso', [ControlIngresoController::class, 'cerrarIngreso'])->middleware('permiso:control_ingreso.registrar');
         Route::post('/examenes/{examen}/reabrir-ingreso', [ControlIngresoController::class, 'reabrirIngreso'])->middleware('permiso:control_ingreso.registrar');
         Route::patch('/examenes/{examen}/tardios', [ControlIngresoController::class, 'tardios'])->middleware('permiso:control_ingreso.registrar');
+        Route::post('/examenes/{examen}/iniciar', [ControlIngresoController::class, 'iniciarExamen'])->middleware('permiso:control_ingreso.registrar');
+        Route::post('/examenes/{examen}/deshacer-inicio', [ControlIngresoController::class, 'deshacerInicio'])->middleware('permiso:control_ingreso.registrar');
         Route::get('/examenes/{examen}/faltantes', [ControlIngresoController::class, 'faltantes'])->middleware('permiso:control_ingreso.ver');
 
         // Ambientes (ambiente de destino en "Registrar situación excepcional").

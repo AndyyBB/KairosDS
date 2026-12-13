@@ -311,6 +311,10 @@ export default function ControlIngreso() {
         cargarListas(examenId);
         return;
       }
+      // El examen ya termino: se actualiza el cuadro (se oculta la verificacion).
+      if (err?.response?.data?.terminado && err.response.data.ventana) {
+        setResumen((r) => (r ? { ...r, ventana: err.response.data.ventana } : r));
+      }
       const mensaje = primerError(err, 'No se pudo verificar la identidad. Intente nuevamente.');
       if (metodoUsado === 'qr') {
         setErrorQr(mensaje);
@@ -389,6 +393,9 @@ export default function ControlIngreso() {
       cargarListas(examenId);
     } catch (err) {
       const estado = err.response?.status;
+      if (err.response?.data?.terminado && err.response.data.ventana) {
+        setResumen((r) => (r ? { ...r, ventana: err.response.data.ventana } : r));
+      }
       if (err.response?.data?.bloqueo_ingreso) {
         // Ventana de ingreso: se cerro el ingreso o ya no se aceptan tardios.
         setResultado((r) => ({ ...r, bloqueo_ingreso: err.response.data.bloqueo_ingreso, tardio: null }));
@@ -415,6 +422,17 @@ export default function ControlIngreso() {
       setRegistrando(false);
     }
   }
+
+  // Terminado el examen (hora programada + duracion) se quita el resultado que estaba en pantalla.
+  const examenTerminado = Boolean(resumen?.ventana?.terminado);
+  useEffect(() => {
+    if (!examenTerminado) return;
+    setEscaneando(false);
+    setValor('');
+    setResultado(null);
+    setNota(null);
+    setNoEncontrado(null);
+  }, [examenTerminado]);
 
   // El mensaje de cerrar / reabrir / llegadas tarde se borra solo a los 5 segundos.
   useEffect(() => {
@@ -522,9 +540,11 @@ export default function ControlIngreso() {
   // Presentacion final: con una situacion excepcional registrada no se puede registrar el ingreso.
   const bloqueadoPorSituacion = Boolean(resultado?.situacion?.bloquea_ingreso) || Boolean(resultado?.duplicado);
   const duplicado = Boolean(resultado?.duplicado);
-  // Ventana de ingreso: ingreso cerrado o tardio no permitido (bloqueo), o tardio permitido.
+  // Ingreso cerrado (bloqueo) o tardio (llego despues de "Iniciar examen"). Prueba con la
+  // licenciada: el tardio no cambia el resultado (sin cuadro amarillo), solo lleva una etiqueta.
   const bloqueo = resultado?.bloqueo_ingreso ?? null;
   const tardio = !resultado?.registrado && !bloqueo ? resultado?.tardio ?? null : null;
+  const minutosTarde = resultado?.registrado ? resultado?.minutos_tarde ?? 0 : habilitado && !yaIngreso ? tardio?.minutos ?? 0 : 0;
   // Prueba con la licenciada: hay un estudiante verificado con el ingreso todavia sin registrar.
   // Mientras tanto se oculta "Verificar" (vuelve con "Registrar ingreso" o "Nueva verificación").
   const porRegistrar = Boolean(resultado) && !resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo;
@@ -538,7 +558,7 @@ export default function ControlIngreso() {
       : resultado.registrado
         ? {
             tono: 'exito',
-            titulo: resultado.minutos_tarde ? `Ingreso tardío registrado · ${resultado.minutos_tarde} min` : 'Ingreso registrado',
+            titulo: 'Ingreso registrado',
             detalle: nota?.texto ?? `Ingreso registrado a las ${resultado.ingreso_previo?.hora ?? ''}.`,
           }
         : noInscrito
@@ -559,8 +579,6 @@ export default function ControlIngreso() {
                     }
                   : habilitado && enOtroExamen
                     ? { tono: 'aviso', titulo: 'Está rindiendo otro examen', detalle: 'No puede ingresar a dos exámenes a la vez.' }
-                    : habilitado && tardio
-                      ? { tono: 'aviso', titulo: `Ingreso tardío · ${tardio.minutos} min`, detalle: `Habilitado. Llegó después de la hora de inicio (${tardio.inicio}).` }
                     : habilitado
                       ? { tono: 'exito', titulo: 'Habilitado', detalle: 'Identidad verificada. Puede registrar su ingreso.' }
                       : { tono: 'error', titulo: 'No habilitado', detalle: resultado.motivo ? `Motivo: ${resultado.motivo}` : 'El estudiante no está habilitado para este examen.' };
@@ -638,8 +656,17 @@ export default function ControlIngreso() {
           )}
         </div>
 
+        {/* Prueba con la licenciada: terminado el examen ya no se verifica ni registra. */}
+        {puedeRegistrar && examenTerminado && (
+          <div className="border-t border-gray-100 p-5">
+            <p className="rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+              El examen terminó a las <b>{resumen.ventana.fin}</b>. Ya no se pueden verificar ni registrar ingresos.
+            </p>
+          </div>
+        )}
+
         {/* Metodo de verificacion */}
-        {puedeRegistrar && (
+        {puedeRegistrar && !examenTerminado && (
           <form ref={formRef} onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
             <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
               {METODOS.map((m) => (
@@ -783,7 +810,15 @@ export default function ControlIngreso() {
                   {iniciales(resultado.estudiante.nombre_completo)}
                 </span>
                 <div className="min-w-0">
-                  <p className="font-semibold text-gray-800 truncate">{resultado.estudiante.nombre_completo}</p>
+                  <p className="font-semibold text-gray-800">
+                    <span className="mr-1.5">{resultado.estudiante.nombre_completo}</span>
+                    {/* Llego despues de "Iniciar examen": solo una etiqueta (la incidencia se guarda sola). */}
+                    {minutosTarde > 0 && (
+                      <span className="inline-block whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-800">
+                        Tardío · {minutosTarde} min
+                      </span>
+                    )}
+                  </p>
                   <p className="text-sm text-gray-500">
                     {resultado.estudiante.codigo_universitario} · CI {resultado.estudiante.documento_identidad || 'no registrado'}
                   </p>
@@ -854,13 +889,6 @@ export default function ControlIngreso() {
               {/* Presentacion final: situacion excepcional registrada (HU-25) */}
               {conSituacion && <CajaSituacion situacion={resultado.situacion} />}
 
-              {/* Ventana de ingreso: tardio permitido (queda una incidencia) */}
-              {tardio && habilitado && !yaIngreso && (
-                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-                  Al registrar su ingreso se guarda una incidencia <b>&quot;Ingreso tardío ({tardio.minutos} min)&quot;</b> en la central de
-                  riesgos.
-                </div>
-              )}
               {bloqueo && (
                 <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
                   No se registra su ingreso. El intento quedó en la central de riesgos como <b>&quot;{bloqueo.motivo}&quot;</b>.
@@ -885,20 +913,14 @@ export default function ControlIngreso() {
                     onClick={registrarIngreso}
                     disabled={!botonActivo}
                     className={`text-sm font-medium rounded-lg px-6 py-2.5 ${
-                      !botonActivo
-                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                        : tardio
-                          ? 'bg-amber-600 text-white hover:bg-amber-700'
-                          : 'bg-kairos-gradient text-white shadow-glow'
+                      !botonActivo ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-kairos-gradient text-white shadow-glow'
                     }`}
                   >
                     {registrando
                       ? 'Registrando...'
                       : enOtroExamen && conSalida
                         ? 'Registrar salida e ingreso'
-                        : tardio
-                          ? 'Registrar ingreso tardío'
-                          : 'Registrar ingreso'}
+                        : 'Registrar ingreso'}
                   </button>
                 )}
               </div>

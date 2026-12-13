@@ -63,6 +63,8 @@ class Riesgo
             self::SITUACION_EXCEPCIONAL, self::SITUACION_REGISTRADA => 'OTRA',
             self::EXPULSION_REGISTRADA => 'EXPULSION',
             self::INGRESO_TARDIO => 'INGRESO_TARDIO',
+            // Prueba con la licenciada: con el ingreso cerrado se sugiere "Ingreso tardío".
+            self::INGRESO_CERRADO => 'INGRESO_TARDIO',
             default => $registrado ? 'INTENTO_INDEBIDO' : 'SUPLANTACION',
         };
     }

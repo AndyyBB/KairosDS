@@ -2,10 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 
-// Ventana de ingreso del examen (Control de ingreso). El ingreso esta ABIERTO desde el dia del
-// examen, se COMPLETA solo cuando ingresaron todos los habilitados y se puede CERRAR a mano
-// ("cerrar la puerta"). Aqui tambien se elige que pasa con los que llegan despues de la hora de
-// inicio: entran como tardios (con una incidencia) o no entran.
+// Estado del ingreso y del examen (Control de ingreso). Prueba con la licenciada:
+// - El examen empieza cuando se toca "Iniciar examen" (no a la hora programada): mientras
+//   tanto todos entran a tiempo; despues, los que llegan entran como tardios (con incidencia).
+// - Para que nadie mas entre se cierra el ingreso ("cerrar la puerta").
+// - El reloj muestra cuanto falta para que termine el examen, que termina a la hora
+//   programada (inicio programado + duracion) aunque se haya iniciado despues.
+// - Poco texto: estado, contador, reloj y botones de accion.
+// - "Iniciar examen" aparece recien a la hora programada.
 
 // Reloj del servidor: la diferencia con el reloj del celular se corrige con "ahora_iso".
 function useAhora(ventana) {
@@ -28,19 +32,15 @@ function reloj(segundos) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-const minutosTexto = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
-
 const ESTILOS = {
   abierto: 'bg-kairos-50 border-kairos-200 text-kairos-800',
-  tarde: 'bg-amber-50 border-amber-300 text-amber-900',
-  bloqueado: 'bg-red-50 border-red-300 text-red-800',
+  curso: 'bg-white border-kairos-200 text-kairos-800',
   completo: 'bg-green-50 border-green-300 text-green-800',
   cerrado: 'bg-gray-50 border-gray-300 text-gray-700',
 };
 const PUNTO = {
   abierto: 'bg-kairos-500 ring-4 ring-kairos-500/20',
-  tarde: 'bg-amber-600',
-  bloqueado: 'bg-red-600',
+  curso: 'bg-green-500',
   completo: 'bg-green-500',
   cerrado: 'bg-gray-500',
 };
@@ -49,174 +49,186 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
   const ahora = useAhora(ventana);
   const [trabajando, setTrabajando] = useState('');
   const [confirmarCierre, setConfirmarCierre] = useState(false);
+  const [confirmarDeshacer, setConfirmarDeshacer] = useState(false);
   const [verFaltantes, setVerFaltantes] = useState(false);
 
   if (!ventana) return null;
 
-  const inicio = Date.parse(ventana.inicio_iso);
-  const iniciado = ahora >= inicio;
-  const minutosDesdeInicio = Math.floor((ahora - inicio) / 60000);
-  const minutosParaInicio = Math.ceil((inicio - ahora) / 60000);
+  const iniciado = Boolean(ventana.iniciado);
   const abierto = ventana.estado === 'abierto';
+  const restante = ventana.fin_iso ? (Date.parse(ventana.fin_iso) - ahora) / 1000 : null;
+  // Prueba con la licenciada: el examen termina a la hora programada + duracion (se haya
+  // iniciado o no). Terminado, ya no se registran ingresos ni se cambia su estado.
+  const terminado = Boolean(ventana.terminado) || (restante !== null && restante <= 0);
+  // Prueba con la licenciada: "Iniciar examen" aparece recien a la hora programada.
+  const inicioProgramado = ventana.inicio_iso ? Date.parse(ventana.inicio_iso) : null;
+  const esHora = inicioProgramado === null || ahora >= inicioProgramado;
+  const minutosParaInicio = inicioProgramado ? Math.ceil((inicioProgramado - ahora) / 60000) : 0;
 
-  // Color y textos segun el estado del ingreso y la hora.
   let tono = ventana.estado;
   let titulo = 'Ingreso abierto';
-  let detalle;
-  if (ventana.estado === 'completo') {
-    titulo = 'Ingreso completo';
-    detalle = (
-      <>
-        Ingresaron <b>todos los habilitados</b>. El ingreso se cerró solo a las {ventana.cierre}.
-      </>
-    );
+  let detalle = null;
+  if (terminado) {
+    tono = 'cerrado';
+    titulo = 'Examen terminado';
+    detalle = `Terminó a las ${ventana.fin}.`;
   } else if (ventana.estado === 'cerrado') {
     titulo = 'Ingreso cerrado';
-    detalle = (
-      <>
-        Lo cerró {ventana.cerrado_por ? <b>{ventana.cerrado_por}</b> : 'un usuario'} a las {ventana.cierre}. Quien llegue queda en
-        la central de riesgos.
-      </>
-    );
-  } else if (!iniciado) {
-    detalle = (
-      <>
-        El examen empieza a las {ventana.inicio}
-        {minutosParaInicio <= 180 && (
-          <>
-            {' '}· <b>en {minutosTexto(Math.max(1, minutosParaInicio))}</b>
-          </>
-        )}
-        .
-      </>
-    );
-  } else if (ventana.permitir_tardios) {
-    tono = 'tarde';
-    titulo = `Examen iniciado hace ${minutosTexto(Math.max(0, minutosDesdeInicio))}`;
-    detalle = (
-      <>
-        Los que lleguen ahora <b>entran como tardíos</b> y queda una incidencia en la central de riesgos.
-      </>
-    );
-  } else {
-    tono = 'bloqueado';
-    titulo = `Ingreso cerrado: el examen empezó a las ${ventana.inicio}`;
-    detalle = 'Se eligió no permitir el ingreso después de la hora de inicio.';
+    detalle = `Lo cerró ${ventana.cerrado_por ?? 'un usuario'} a las ${ventana.cierre}. Quien llegue queda en la central de riesgos.`;
+  } else if (ventana.estado === 'completo') {
+    titulo = iniciado ? 'Examen en curso' : 'Ingreso completo';
+    detalle = 'Ingresaron todos los habilitados.';
+  } else if (!iniciado && !esHora) {
+    detalle = `El examen empieza a las ${ventana.inicio}${minutosParaInicio <= 180 ? ` (en ${minutosParaInicio} min)` : ''}.`;
+  } else if (iniciado) {
+    tono = 'curso';
+    titulo = 'Examen en curso';
+    detalle = `Inició a las ${ventana.inicio_real}. Los que lleguen ahora entran como tardíos.`;
   }
 
   const avance = ventana.habilitados ? Math.min(100, Math.round((ventana.ingresados / ventana.habilitados) * 100)) : 0;
-  // Lapso de ingreso: desde el primer ingreso; en vivo mientras esta abierto.
-  const lapso = abierto && ventana.primer_ingreso_iso
-    ? `Tiempo de ingreso: ${reloj((ahora - Date.parse(ventana.primer_ingreso_iso)) / 1000)} · desde las ${ventana.primer_ingreso} (primer ingreso)`
-    : !abierto && ventana.duracion_min !== null && ventana.primer_ingreso
-      ? `El ingreso duró ${ventana.duracion_min < 1 ? 'menos de 1 min' : minutosTexto(ventana.duracion_min)} (${ventana.primer_ingreso} a ${ventana.cierre})`
-      : null;
 
   async function llamar(peticion, texto) {
     setTrabajando(texto);
     try {
       const { data } = await peticion();
+      // El cuadro ya muestra el cambio: no se agrega otro mensaje (pantalla menos cargada).
       onCambio(data.ventana);
-      onAviso?.({ tipo: 'exito', texto: data.message });
       return true;
     } catch (err) {
-      onAviso?.({ tipo: 'error', texto: primerError(err, 'No se pudo cambiar el estado del ingreso.') });
+      onAviso?.({ tipo: 'error', texto: primerError(err, 'No se pudo cambiar el estado del examen.') });
       return false;
     } finally {
       setTrabajando('');
     }
   }
 
-  const cambiarTardios = (permitir) => {
-    if (permitir === ventana.permitir_tardios || trabajando) return;
-    llamar(() => api.patch(`/control-ingreso/examenes/${examenId}/tardios`, { permitir }), 'tardios');
-  };
+  const accion = 'rounded-lg border bg-white px-3.5 py-2 text-xs font-semibold transition disabled:opacity-60';
 
   return (
-    <div className={`mt-4 rounded-xl border px-4 py-3 ${ESTILOS[tono]}`} role="status" aria-live="polite">
-      <div className="flex items-center gap-2 font-semibold text-sm">
-        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[tono]}`} aria-hidden="true" />
-        {titulo}
+    <div className={`mt-4 rounded-xl border px-4 py-3.5 ${ESTILOS[tono]}`} role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[tono]}`} aria-hidden="true" />
+          {titulo}
+        </div>
+        {/* Reloj: cuanto falta para que termine el examen (desde "Iniciar examen"). */}
+        {iniciado && !terminado && restante !== null && (
+          <div className="text-right leading-none">
+            <span
+              className={`text-2xl font-bold tabular-nums tracking-wide ${
+                terminado ? 'text-red-700' : restante <= 600 ? 'text-amber-700' : 'text-kairos-800'
+              }`}
+            >
+              {terminado ? 'Terminó' : reloj(restante)}
+            </span>
+            <span className="mt-1 block text-[11px] text-gray-500">
+              {terminado ? `a las ${ventana.fin}` : `quedan · termina ${ventana.fin}`}
+            </span>
+          </div>
+        )}
       </div>
-      <p className="mt-0.5 text-[13px] leading-snug">{detalle}</p>
 
-      <div className="mt-2.5 flex items-center gap-3">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/60 border border-black/5">
+      <div className="mt-3 flex items-center gap-3">
+        <div className="h-2 flex-1 overflow-hidden rounded-full border border-black/5 bg-white/60">
           <div className="h-full rounded-full bg-kairos-gradient transition-all" style={{ width: `${avance}%` }} />
         </div>
         <span className="whitespace-nowrap text-sm font-bold">
           {ventana.ingresados} / {ventana.habilitados} ingresaron
         </span>
       </div>
-      {(lapso || ventana.tardios > 0) && (
-        <p className="mt-1.5 text-xs opacity-90">
-          {lapso}
-          {lapso && ventana.tardios > 0 && ' · '}
-          {ventana.tardios > 0 && `${ventana.tardios} ${ventana.tardios === 1 ? 'tardío' : 'tardíos'}`}
+      {(detalle || ventana.tardios > 0) && (
+        <p className="mt-2 text-xs leading-relaxed opacity-90">
+          {detalle}
+          {ventana.tardios > 0 && `${detalle ? ' ' : ''}${ventana.tardios} ${ventana.tardios === 1 ? 'tardío registrado' : 'tardíos registrados'}.`}
         </p>
       )}
 
       {puedeGestionar && (
         <>
-          {/* Que pasa con los que llegan despues de la hora de inicio (se puede cambiar siempre). */}
-          <p className="mt-3 text-[11px] font-bold uppercase tracking-wide opacity-80">Si llegan después del inicio</p>
-          <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-black/5 bg-white/60 p-1" role="radiogroup" aria-label="Si llegan después del inicio">
-            {[
-              [true, 'Permitir · queda incidencia'],
-              [false, 'No permitir'],
-            ].map(([valor, texto]) => {
-              const activo = ventana.permitir_tardios === valor;
-              return (
-                <button
-                  key={texto}
-                  type="button"
-                  role="radio"
-                  aria-checked={activo}
-                  disabled={Boolean(trabajando)}
-                  onClick={() => cambiarTardios(valor)}
-                  className={`rounded-md px-2 py-1.5 text-xs leading-tight transition ${
-                    activo
-                      ? `bg-white font-bold shadow-sm ${valor ? 'text-kairos-800' : 'text-red-700'}`
-                      : 'text-gray-600 hover:bg-white'
-                  }`}
-                >
-                  {texto}
-                </button>
-              );
-            })}
-          </div>
+          {!iniciado && esHora && !terminado && (
+            <button
+              type="button"
+              disabled={Boolean(trabajando)}
+              onClick={() => llamar(() => api.post(`/control-ingreso/examenes/${examenId}/iniciar`), 'iniciar')}
+              className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-kairos-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-glow disabled:opacity-60"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M7 4.5v15l13-7.5z" />
+              </svg>
+              {trabajando === 'iniciar' ? 'Iniciando...' : 'Iniciar examen'}
+            </button>
+          )}
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            {abierto && (
+          {/* Acciones: botones pequenos, separados y con aire. */}
+          {(ventana.faltan > 0 || !terminado) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-black/5 pt-3">
+            {ventana.faltan > 0 && (
+              <button type="button" onClick={() => setVerFaltantes(true)} className={`${accion} border-kairos-200 text-kairos-700 hover:bg-kairos-50`}>
+                Ver quiénes faltan ({ventana.faltan})
+              </button>
+            )}
+            {abierto && !terminado && (
               <button
                 type="button"
-                onClick={() => setConfirmarCierre(true)}
                 disabled={Boolean(trabajando)}
-                className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                onClick={() => setConfirmarCierre(true)}
+                className={`${accion} border-red-300 text-red-700 hover:bg-red-50`}
               >
                 Cerrar ingreso
               </button>
             )}
-            {ventana.estado === 'cerrado' && (
+            {ventana.estado === 'cerrado' && !terminado && (
               <button
                 type="button"
                 disabled={Boolean(trabajando)}
                 onClick={() => llamar(() => api.post(`/control-ingreso/examenes/${examenId}/reabrir-ingreso`), 'reabrir')}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                className={`${accion} border-kairos-200 text-kairos-700 hover:bg-kairos-50`}
               >
                 {trabajando === 'reabrir' ? 'Reabriendo...' : 'Reabrir ingreso'}
               </button>
             )}
-            {ventana.faltan > 0 && (
+            {iniciado && !terminado && !confirmarDeshacer && (
               <button
                 type="button"
-                onClick={() => setVerFaltantes(true)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                onClick={() => setConfirmarDeshacer(true)}
+                className={`${accion} border-gray-300 text-gray-600 hover:bg-gray-50 sm:ml-auto`}
               >
-                Ver quiénes faltan ({ventana.faltan})
+                Deshacer inicio
               </button>
             )}
           </div>
+          )}
+
+          {/* Confirmacion de "Deshacer inicio" en su propio recuadro. */}
+          {iniciado && !terminado && confirmarDeshacer && (
+            <div className="mt-3 rounded-lg border border-gray-300 bg-gray-50 px-4 py-3">
+              <p className="text-sm font-semibold text-gray-800">¿Deshacer el inicio del examen?</p>
+              <p className="mt-1 text-xs leading-relaxed text-gray-600">
+                El reloj se detiene y los que lleguen vuelven a entrar a tiempo. Los ingresos tardíos ya registrados se mantienen.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmarDeshacer(false)}
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(trabajando)}
+                  onClick={async () => {
+                    await llamar(() => api.post(`/control-ingreso/examenes/${examenId}/deshacer-inicio`), 'deshacer');
+                    setConfirmarDeshacer(false);
+                  }}
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                >
+                  {trabajando === 'deshacer' ? 'Deshaciendo...' : 'Sí, deshacer inicio'}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
 

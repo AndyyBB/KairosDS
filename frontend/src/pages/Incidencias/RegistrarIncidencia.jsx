@@ -20,7 +20,9 @@ export default function RegistrarIncidencia() {
   const [tipos, setTipos] = useState([]);
   const [cargandoIntentos, setCargandoIntentos] = useState(false);
   const [buscar, setBuscar] = useState('');
-  const [estado, setEstado] = useState('sin');
+  // Prueba con la licenciada: por defecto todos los intentos y los mismos filtros que la
+  // central de riesgos del examen (buscar y nivel de riesgo).
+  const [nivel, setNivel] = useState('');
   const [pagina, setPagina] = useState(1);
   const [ventana, setVentana] = useState(null);
   const [mensaje, setMensaje] = useState('');
@@ -54,7 +56,7 @@ export default function RegistrarIncidencia() {
   const texto = buscar.trim().toLowerCase();
   const filtrados = intentos.filter(
     (i) =>
-      (!estado || (estado === 'con') === Boolean(i.incidencia)) &&
+      (!nivel || i.nivel === nivel) &&
       (!texto || [i.codigo, i.nombre].some((v) => String(v ?? '').toLowerCase().includes(texto)))
   );
   const ultima = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
@@ -104,16 +106,16 @@ export default function RegistrarIncidencia() {
             />
             <select
               className="input"
-              aria-label="Incidencia"
-              value={estado}
+              aria-label="Nivel de riesgo"
+              value={nivel}
               onChange={(e) => {
-                setEstado(e.target.value);
+                setNivel(e.target.value);
                 setPagina(1);
               }}
             >
-              <option value="sin">Sin incidencia registrada</option>
-              <option value="con">Con incidencia registrada</option>
-              <option value="">Todos los intentos</option>
+              <option value="">Todos los riesgos</option>
+              <option value="Alto">Riesgo alto</option>
+              <option value="Medio">Riesgo medio</option>
             </select>
           </div>
 
@@ -174,11 +176,7 @@ export default function RegistrarIncidencia() {
                 {!cargandoIntentos && filtrados.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-3 py-4 text-center text-gray-400">
-                      {!intentos.length
-                        ? 'No hay intentos registrados en este examen.'
-                        : estado === 'sin' && !texto
-                          ? 'Todos los intentos de este examen ya tienen su incidencia registrada.'
-                          : 'No hay intentos que coincidan con la búsqueda.'}
+                      {!intentos.length ? 'No hay intentos registrados en este examen.' : 'No hay intentos que coincidan con la búsqueda.'}
                     </td>
                   </tr>
                 )}

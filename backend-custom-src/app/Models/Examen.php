@@ -40,12 +40,16 @@ class Examen extends Model
         'permitir_tardios',
         'ingreso_cerrado_en',
         'ingreso_cerrado_por',
+        // Iniciar examen (Control de ingreso).
+        'iniciado_en',
+        'iniciado_por',
     ];
 
     protected $casts = [
         'fecha' => 'date',
         'permitir_tardios' => 'boolean',
         'ingreso_cerrado_en' => 'datetime',
+        'iniciado_en' => 'datetime',
     ];
 
     // Se envia siempre junto al examen para que el estado mostrado coincida
@@ -182,6 +186,12 @@ class Examen extends Model
     public function cerradoPor(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'ingreso_cerrado_por');
+    }
+
+    // Quien toco "Iniciar examen" en Control de ingreso.
+    public function iniciadoPor(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'iniciado_por');
     }
 
     // Carrera principal del examen (la primera elegida).
