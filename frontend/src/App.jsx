@@ -28,6 +28,7 @@ import ConsultaMotivo from './pages/Consultas/ConsultaMotivo';
 import EstudiantesIngresados from './pages/Consultas/EstudiantesIngresados';
 import RegistrarExpulsion from './pages/Incidencias/RegistrarExpulsion';
 import RegistrarSituacion from './pages/Incidencias/RegistrarSituacion';
+import RegistrarIncidencia from './pages/Incidencias/RegistrarIncidencia';
 import ReporteAsistencia from './pages/Reportes/ReporteAsistencia';
 import ReporteAusentismo from './pages/Reportes/ReporteAusentismo';
 import ReporteIntentos from './pages/Reportes/ReporteIntentos';
@@ -126,6 +127,7 @@ export default function App() {
 
         {/* Sprint 3: Incidencias (HU-24, HU-25) */}
         <Route path="incidencias" element={<EntrarModulo base="/incidencias" />} />
+        <Route path="incidencias/registrar" element={con('control_ingreso.registrar', <RegistrarIncidencia />)} />
         <Route path="incidencias/expulsion" element={con('control_ingreso.registrar', <RegistrarExpulsion />)} />
         <Route path="incidencias/situacion" element={con('control_ingreso.registrar', <RegistrarSituacion />)} />
 

@@ -94,6 +94,20 @@ export const MODULOS = [
     ],
   },
   {
+    base: '/incidencias',
+    label: 'Incidencias',
+    seccion: 'Control y seguimiento',
+    // Despues de la prueba con la licenciada: Incidencias va antes que Consultas.
+    icon: AlertaIcon,
+    descripcion: 'Incidencias de la central de riesgos, expulsiones y situaciones excepcionales.',
+    items: [
+      // Prueba con la licenciada: las incidencias de la central de riesgos se registran aqui.
+      { to: '/incidencias/registrar', label: 'Registrar incidencia', permiso: 'control_ingreso.registrar' },
+      { to: '/incidencias/expulsion', label: 'Registrar expulsión', permiso: 'control_ingreso.registrar', hu: 'HU-24' },
+      { to: '/incidencias/situacion', label: 'Registrar situación excepcional', permiso: 'control_ingreso.registrar', hu: 'HU-25' },
+    ],
+  },
+  {
     base: '/consultas',
     label: 'Consultas',
     seccion: 'Control y seguimiento',
@@ -103,17 +117,6 @@ export const MODULOS = [
       { to: '/consultas/motivo', label: 'Motivo de inhabilitación', permiso: 'control_ingreso.ver', hu: 'HU-05' },
       // HU-18: Administrador, Docente o roles con permiso sobre Control de ingreso.
       { to: '/consultas/ingresados', label: 'Estudiantes ingresados', permiso: 'control_ingreso.ver', roles: ['administrador', 'docente'], hu: 'HU-18' },
-    ],
-  },
-  {
-    base: '/incidencias',
-    label: 'Incidencias',
-    seccion: 'Control y seguimiento',
-    icon: AlertaIcon,
-    descripcion: 'Expulsiones y situaciones excepcionales durante el examen.',
-    items: [
-      { to: '/incidencias/expulsion', label: 'Registrar expulsión', permiso: 'control_ingreso.registrar', hu: 'HU-24' },
-      { to: '/incidencias/situacion', label: 'Registrar situación excepcional', permiso: 'control_ingreso.registrar', hu: 'HU-25' },
     ],
   },
   {

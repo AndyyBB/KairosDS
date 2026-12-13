@@ -6,6 +6,7 @@ import Paginacion from '../../components/Paginacion';
 import { IconoTitulo, ClipboardCheckIcon, AlertaIcon, CheckIcon, XIcon, HashIcon, IdCardIcon } from '../../components/Iconos';
 import LectorQR from './LectorQR';
 import EstadoIngreso from './EstadoIngreso';
+import { CajaDuplicado, CajaSituacion, VentanaRiesgo } from './VentanaRiesgo';
 
 const METODOS = [
   { id: 'codigo', etiqueta: 'Código universitario', corta: 'Código' },
@@ -14,6 +15,8 @@ const METODOS = [
 ];
 
 const POR_PAGINA = 10;
+// Prueba con la licenciada: con 10 filas la pantalla quedaba muy cargada.
+const ULTIMOS_VISIBLES = 5;
 const ACTUALIZAR_CADA_MS = 5000;
 
 // Colores del resultado de la verificacion.
@@ -51,6 +54,41 @@ function Dato({ etiqueta, valor }) {
     </div>
   );
 }
+
+// Desplaza la pagina a la posicion "y". Los navegadores de celulares antiguos no entienden
+// window.scrollTo({ top, behavior }) (no se movian); ahi se usa la forma clasica scrollTo(0, y).
+// Con suave = false se salta directo (se usa como respaldo si el movimiento suave no funciono).
+function desplazar(y, suave = true) {
+  const destino = Math.max(0, Math.round(y));
+  try {
+    if (suave && 'scrollBehavior' in document.documentElement.style) {
+      const inicio = window.scrollY;
+      window.scrollTo({ top: destino, behavior: 'smooth' });
+      // Si el navegador no se movio (no soporta el movimiento suave), se salta directo.
+      if (Math.abs(destino - inicio) > 4) {
+        setTimeout(() => {
+          if (window.scrollY === inicio) window.scrollTo(0, destino);
+        }, 350);
+      }
+      return;
+    }
+  } catch {
+    // se usa la forma clasica
+  }
+  window.scrollTo(0, destino);
+}
+
+// Alto visible real de la pantalla (sin el teclado del celular, si esta abierto).
+const altoVisible = () => (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+
+// Celular o tablet (pantalla tactil): ahi el teclado tapa la pantalla.
+const esTactil = () => {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024;
+  } catch {
+    return window.innerWidth < 1024;
+  }
+};
 
 function limpiarValor(metodo, texto) {
   if (metodo === 'codigo') return texto.replace(/[^A-Za-z0-9]/g, '').slice(0, 15);
@@ -92,7 +130,11 @@ export default function ControlIngreso() {
   // Presentacion final: ventana de la central de riesgos ({ riesgo, contexto }): muestra la
   // incidencia detectada y permite registrarla en ese momento.
   const [ventana, setVentana] = useState(null);
-  const [filtroRiesgo, setFiltroRiesgo] = useState({ buscar: '', motivo: '', nivel: '', incidencia: '' });
+  // Prueba con la licenciada: solo se busca por codigo o nombre y por nivel de riesgo. Las
+  // incidencias se registran en Incidencias > Registrar incidencia.
+  const [filtroRiesgo, setFiltroRiesgo] = useState({ buscar: '', nivel: '' });
+  // La central de riesgos del examen empieza oculta (boton "Ver central de riesgos del examen").
+  const [verRiesgos, setVerRiesgos] = useState(false);
   // Sprint 4 (observacion 8): salida del otro examen que el estudiante esta rindiendo.
   const [conSalida, setConSalida] = useState(false);
   const [observacion, setObservacion] = useState('');
@@ -100,6 +142,7 @@ export default function ControlIngreso() {
   const examenActual = useRef('');
   const campoRef = useRef(null);
   const formRef = useRef(null);
+  const botonRegistrarRef = useRef(null);
   const tarjetaRef = useRef(null);
   const lectorRef = useRef(null);
   // Cada verificacion y cada ingreso registrado cuentan: la pantalla se desplaza sola.
@@ -217,6 +260,7 @@ export default function ControlIngreso() {
     setVerificando(true);
     setNota(null);
     setNoEncontrado(null);
+    let enfocar = metodoUsado !== 'qr';
     try {
       const res = await api.post('/control-ingreso/verificar', {
         examen_id: Number(examenId),
@@ -225,6 +269,16 @@ export default function ControlIngreso() {
       });
       const d = res.data;
       setResultado({ ...d, metodoUsado, registrado: false });
+      // Prueba con la licenciada: con un estudiante habilitado no se vuelve al campo. En el
+      // celular se cierra el teclado y la pantalla baja al boton "Registrar ingreso"; en la
+      // computadora el boton queda enfocado (Enter registra).
+      if (d.estado === 'habilitado' && !d.ingreso_previo) {
+        enfocar = false;
+        campoRef.current?.blur();
+      } else if (esTactil()) {
+        enfocar = false;
+        campoRef.current?.blur();
+      }
       if (d.ventana) setResumen((r) => (r ? { ...r, ventana: d.ventana } : r));
       setEscaneando(false);
       setValor('');
@@ -246,6 +300,10 @@ export default function ControlIngreso() {
       if (riesgo) {
         setNoEncontrado({ mensaje: err.response.data.message, valor: valorUsado.trim(), riesgo });
         setVerificaciones((n) => n + 1);
+        if (esTactil()) {
+          enfocar = false;
+          campoRef.current?.blur();
+        }
         setVentana({ riesgo, contexto: { noEncontrado: err.response.data.message } });
         if (metodoUsado === 'qr') setEscaneando(false);
         setValor('');
@@ -261,12 +319,16 @@ export default function ControlIngreso() {
       }
     } finally {
       setVerificando(false);
-      if (metodoUsado !== 'qr') enfocarCampo();
+      if (enfocar) enfocarCampo();
     }
   }
 
   function enviar(e) {
     e.preventDefault();
+    if (porRegistrar) {
+      botonRegistrarRef.current?.focus();
+      return;
+    }
     if (metodo === 'qr') {
       // Con el metodo Codigo QR se activa la camara del dispositivo (no hay campo de texto).
       if (!examenId) {
@@ -361,22 +423,43 @@ export default function ControlIngreso() {
     return () => clearTimeout(t);
   }, [avisoVentana]);
 
-  // Al verificar (sobre todo con el QR en el celular) la pantalla baja sola hasta el resultado,
-  // para tener a la vista el estado y el boton "Registrar ingreso" sin deslizar.
+  // Al verificar, la pantalla baja sola hasta el boton "Registrar ingreso" (o hasta el resultado
+  // si no hay ingreso por registrar). Prueba con la licenciada: en celulares antiguos o con
+  // pantalla pequena el boton quedaba abajo y el personal seguia verificando sin registrar.
+  // Se repite despues de que se cierra el teclado, porque al cerrarse cambia el alto visible.
   useEffect(() => {
     if (!verificaciones) return undefined;
-    const t = setTimeout(() => {
-      const el = tarjetaRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const alto = window.innerHeight;
+    const mostrar = (suave) => {
+      const tarjeta = tarjetaRef.current;
+      if (!tarjeta) return;
+      const boton = botonRegistrarRef.current;
+      const alto = altoVisible();
       const barra = window.innerWidth < 1024 ? 76 : 16; // barra superior fija en el celular
-      // Si la tarjeta cabe, se alinea abajo (boton visible); si no, se muestra desde su inicio.
-      const cabe = r.height <= alto - barra - 16;
-      const destino = cabe ? window.scrollY + r.bottom - alto + 16 : window.scrollY + r.top - barra;
-      if (r.top < barra || r.bottom > alto) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
-    }, 80);
-    return () => clearTimeout(t);
+      const rt = tarjeta.getBoundingClientRect();
+      if (boton) {
+        // En la computadora el boton queda enfocado: con Enter se registra el ingreso.
+        if (!esTactil() && document.activeElement !== boton) boton.focus({ preventScroll: true });
+        const rb = boton.getBoundingClientRect();
+        if (rb.top >= barra && rb.bottom <= alto - 8) return; // ya se ve
+        // Si toda la tarjeta cabe, se muestra completa; si no, el boton queda abajo a la vista.
+        const cabe = rt.height <= alto - barra - 16;
+        desplazar(cabe ? window.scrollY + rt.bottom - alto + 16 : window.scrollY + rb.bottom - alto + 24, suave);
+        return;
+      }
+      if (rt.top >= barra && rt.bottom <= alto) return;
+      const cabe = rt.height <= alto - barra - 16;
+      desplazar(cabe ? window.scrollY + rt.bottom - alto + 16 : window.scrollY + rt.top - barra, suave);
+    };
+    // Primero un movimiento suave; si despues el boton sigue sin verse (navegador antiguo o el
+    // teclado se cerro y cambio la pantalla), se salta directo hasta el.
+    const t1 = setTimeout(() => mostrar(true), 80);
+    const t2 = setTimeout(() => mostrar(false), 650);
+    const t3 = setTimeout(() => mostrar(false), 1200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
   }, [verificaciones]);
 
   // Al presionar "Escanear QR" la pantalla baja sola hasta el cuadro de la camara, para
@@ -392,7 +475,7 @@ export default function ControlIngreso() {
       const libre = alto - barra;
       // Si el cuadro cabe en la pantalla se centra; si no, se muestra desde arriba.
       const destino = r.height <= libre ? window.scrollY + r.top - barra - (libre - r.height) / 2 : window.scrollY + r.top - barra - 8;
-      if (r.top < barra || r.bottom > alto) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
+      if (r.top < barra || r.bottom > alto) desplazar(destino);
     }, 150);
     return () => clearTimeout(t);
   }, [escaneando]);
@@ -406,7 +489,7 @@ export default function ControlIngreso() {
       const r = el.getBoundingClientRect();
       const barra = window.innerWidth < 1024 ? 76 : 16;
       if (r.top < barra || r.bottom > window.innerHeight) {
-        window.scrollTo({ top: Math.max(0, window.scrollY + r.top - barra - 8), behavior: 'smooth' });
+        desplazar(window.scrollY + r.top - barra - 8);
       }
     }, 900);
     return () => clearTimeout(t);
@@ -417,12 +500,9 @@ export default function ControlIngreso() {
   const textoRiesgo = filtroRiesgo.buscar.trim().toLowerCase();
   const intentosFiltrados = intentos.filter(
     (i) =>
-      (!filtroRiesgo.motivo || i.motivo === filtroRiesgo.motivo) &&
       (!filtroRiesgo.nivel || i.nivel === filtroRiesgo.nivel) &&
-      (!filtroRiesgo.incidencia || (filtroRiesgo.incidencia === 'con') === Boolean(i.incidencia)) &&
       (!textoRiesgo || [i.codigo, i.nombre].some((v) => String(v ?? '').toLowerCase().includes(textoRiesgo)))
   );
-  const motivosRiesgo = [...new Set(intentos.map((i) => i.motivo))].sort();
   const totalAlto = intentos.filter((i) => i.nivel === 'Alto').length;
   const sinIncidencia = intentos.filter((i) => !i.incidencia).length;
   const reincidentes = new Set(intentos.filter((i) => i.antecedentes > 1).map((i) => i.codigo)).size;
@@ -445,6 +525,9 @@ export default function ControlIngreso() {
   // Ventana de ingreso: ingreso cerrado o tardio no permitido (bloqueo), o tardio permitido.
   const bloqueo = resultado?.bloqueo_ingreso ?? null;
   const tardio = !resultado?.registrado && !bloqueo ? resultado?.tardio ?? null : null;
+  // Prueba con la licenciada: hay un estudiante verificado con el ingreso todavia sin registrar.
+  // Mientras tanto se oculta "Verificar" (vuelve con "Registrar ingreso" o "Nueva verificación").
+  const porRegistrar = Boolean(resultado) && !resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo;
   const botonActivo = habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo && !registrando && (!enOtroExamen || conSalida);
 
   // Un solo estado visible por verificacion: titulo, detalle y color.
@@ -590,7 +673,14 @@ export default function ControlIngreso() {
                     id="busqueda"
                     ref={campoRef}
                     className={`input !pl-10 text-base tracking-wide ${errores.valor ? 'input-error' : ''}`}
-                    placeholder={metodo === 'codigo' ? 'Código universitario' : 'Documento de identidad'}
+                    placeholder={
+                      porRegistrar
+                        ? 'Primero registra el ingreso de abajo'
+                        : metodo === 'codigo'
+                          ? 'Código universitario'
+                          : 'Documento de identidad'
+                    }
+                    readOnly={porRegistrar}
                     value={valor}
                     onChange={(e) => setValor(limpiarValor(metodo, e.target.value))}
                     autoComplete="off"
@@ -599,15 +689,23 @@ export default function ControlIngreso() {
                   />
                 </div>
               ) : (
-                <p className="flex-1 self-center text-sm text-gray-500">Presiona “Escanear QR” y muestra el código a la cámara.</p>
+                <p className="flex-1 self-center text-sm text-gray-500">
+                  {porRegistrar
+                    ? 'Primero registra el ingreso de abajo o toca “Nueva verificación”.'
+                    : 'Presiona “Escanear QR” y muestra el código a la cámara.'}
+                </p>
               )}
-              <button
-                type="submit"
-                disabled={verificando}
-                className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-6 py-2.5 shadow-glow disabled:opacity-60"
-              >
-                {verificando ? 'Verificando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
-              </button>
+              {/* Con un ingreso por registrar no se muestra "Verificar": asi no se pasa al siguiente
+                  estudiante sin registrar al anterior. */}
+              {!porRegistrar && (
+                <button
+                  type="submit"
+                  disabled={verificando}
+                  className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-6 py-2.5 shadow-glow disabled:opacity-60"
+                >
+                  {verificando ? 'Verificando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={nuevaVerificacion}
@@ -782,6 +880,7 @@ export default function ControlIngreso() {
                 {/* El boton solo aparece cuando el ingreso se puede registrar. */}
                 {!resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo && (
                   <button
+                    ref={botonRegistrarRef}
                     type="button"
                     onClick={registrarIngreso}
                     disabled={!botonActivo}
@@ -834,7 +933,7 @@ export default function ControlIngreso() {
                 </tr>
               </thead>
               <tbody>
-                {resumen.ultimos.map((i) => (
+                {resumen.ultimos.slice(0, ULTIMOS_VISIBLES).map((i) => (
                   <tr key={i.id} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="px-3 py-2 whitespace-nowrap font-medium text-gray-700">{i.hora}</td>
                     <td className="px-3 py-2 whitespace-nowrap">
@@ -868,15 +967,47 @@ export default function ControlIngreso() {
         </div>
       )}
 
-      {/* HU-26 + Sprint 4 (observacion 9): CENTRAL DE RIESGOS del examen */}
+      {/* HU-26 + Sprint 4 (observacion 9): CENTRAL DE RIESGOS del examen. Prueba con la
+          licenciada: empieza oculta para no sobrecargar la pantalla. */}
       {examenId && (
+        <div className="mb-5">
+          <button
+            type="button"
+            onClick={() => setVerRiesgos((v) => !v)}
+            aria-expanded={verRiesgos}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-gray-100 px-4 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-200"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={`transition-transform ${verRiesgos ? 'rotate-180' : ''}`}
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+            {verRiesgos ? 'Ocultar central de riesgos del examen' : 'Ver central de riesgos del examen'}
+            {intentos.length > 0 && (
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${totalAlto ? 'bg-red-600 text-white' : 'bg-white text-gray-700'}`}>
+                {intentos.length}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+      {examenId && verRiesgos && (
         <div className="bg-white rounded-2xl border border-kairos-100/70 shadow-md p-5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
             <h2 className="text-lg font-semibold text-gray-800">Central de riesgos del examen</h2>
           </div>
           <p className="text-xs text-gray-500 mb-3">
             Intentos de ingreso que no corresponden, expulsiones y situaciones excepcionales del examen. No se pueden modificar ni
-            eliminar.
+            eliminar. Las incidencias se registran en Incidencias &gt; Registrar incidencia.
           </p>
 
           {/* Presentacion final: resumen y filtros de la central de riesgos */}
@@ -888,7 +1019,7 @@ export default function ControlIngreso() {
               {reincidentes} {reincidentes === 1 ? 'reincidente' : 'reincidentes'}
             </span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 mb-3">
+          <div className="grid gap-2 sm:grid-cols-2 mb-3">
             <input
               className="input"
               placeholder="Buscar por código o nombre"
@@ -896,25 +1027,14 @@ export default function ControlIngreso() {
               onChange={(e) => filtrar('buscar', e.target.value)}
               aria-label="Buscar en la central de riesgos"
             />
-            <select className="input" aria-label="Motivo" value={filtroRiesgo.motivo} onChange={(e) => filtrar('motivo', e.target.value)}>
-              <option value="">Todos los motivos</option>
-              {motivosRiesgo.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
             <select className="input" aria-label="Nivel de riesgo" value={filtroRiesgo.nivel} onChange={(e) => filtrar('nivel', e.target.value)}>
-              <option value="">Todos los niveles</option>
+              <option value="">Todos los riesgos</option>
               <option value="Alto">Riesgo alto</option>
               <option value="Medio">Riesgo medio</option>
             </select>
-            <select className="input" aria-label="Incidencia" value={filtroRiesgo.incidencia} onChange={(e) => filtrar('incidencia', e.target.value)}>
-              <option value="">Con y sin incidencia</option>
-              <option value="sin">Sin incidencia registrada</option>
-              <option value="con">Con incidencia registrada</option>
-            </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-kairos-50/80 text-kairos-800 text-left">
                 <tr>
                   <th className="px-3 py-2">Hora</th>
@@ -924,7 +1044,6 @@ export default function ControlIngreso() {
                   <th className="px-3 py-2">Riesgo</th>
                   <th className="px-3 py-2">Antecedentes</th>
                   <th className="px-3 py-2">Verificado por</th>
-                  <th className="px-3 py-2">Incidencia</th>
                 </tr>
               </thead>
               <tbody>
@@ -955,34 +1074,12 @@ export default function ControlIngreso() {
                       )}
                     </td>
                     <td className="px-3 py-2">{i.registrado_por}</td>
-                    <td className="px-3 py-2">
-                      {i.incidencia ? (
-                        <button
-                          type="button"
-                          onClick={() => setVentana({ riesgo: i, contexto: null })}
-                          className="text-left text-xs text-green-700 w-56 whitespace-normal hover:underline"
-                        >
-                          <span className="font-semibold">Registrada: {i.incidencia.tipo} ({i.incidencia.hora})</span>
-                          <span className="block text-kairos-700">Ver detalle</span>
-                        </button>
-                      ) : puedeRegistrar ? (
-                        <button
-                          type="button"
-                          onClick={() => setVentana({ riesgo: i, contexto: null })}
-                          className="rounded-lg border border-amber-500 px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-50 whitespace-nowrap"
-                        >
-                          Registrar incidencia
-                        </button>
-                      ) : (
-                        <span className="text-xs text-gray-400">Sin incidencia</span>
-                      )}
-                    </td>
                   </tr>
                 ))}
                 {intentosFiltrados.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-3 py-4 text-center text-gray-400">
-                      {intentos.length ? 'No hay intentos que coincidan con los filtros.' : 'No hay intentos registrados en este examen.'}
+                    <td colSpan={7} className="px-3 py-4 text-center text-gray-400">
+                      {intentos.length ? 'No hay intentos que coincidan con la búsqueda.' : 'No hay intentos registrados en este examen.'}
                     </td>
                   </tr>
                 )}
@@ -997,255 +1094,6 @@ export default function ControlIngreso() {
           />
         </div>
       )}
-    </div>
-  );
-}
-
-// Presentacion final (observacion de la licenciada): VENTANA de la central de riesgos. Se abre
-// sola cuando un intento queda registrado (ingreso repetido, estudiante expulsado, no inscrito,
-// no habilitado, en otro examen, persona no registrada o QR no valido) y tambien desde la tabla.
-// Muestra la incidencia detectada con sus datos y permite registrarla en ese mismo momento.
-const TITULOS_RIESGO = {
-  'Ingreso ya registrado': 'El estudiante ya registró su ingreso',
-  'Estudiante expulsado': 'Estudiante expulsado de este examen',
-  'No inscrito en el examen': 'Estudiante no inscrito en el examen',
-  'No habilitado': 'Estudiante no habilitado',
-  'No registrado en el sistema': 'Persona no registrada en el sistema',
-  'Código QR no válido': 'Código QR no válido',
-  'Ya está rindiendo otro examen': 'El estudiante ya está rindiendo otro examen',
-  'Registro duplicado en la importación': 'Estudiante duplicado en la importación',
-  'Situación excepcional registrada': 'El estudiante tiene una situación excepcional registrada',
-  'Situación excepcional': 'Situación excepcional registrada en el examen',
-  'Expulsión del examen': 'Estudiante expulsado del examen',
-};
-
-// Datos del registro de la importacion desde Excel en el que el estudiante quedo como duplicado.
-function CajaDuplicado({ duplicado }) {
-  return (
-    <div className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-      <p className="font-semibold">
-        Quedó como DUPLICADO al importar la lista de este examen ({duplicado.fecha} {duplicado.hora}
-        {duplicado.registrado_por ? `, por ${duplicado.registrado_por}` : ''}).
-      </p>
-      {duplicado.detalle && <p className="mt-0.5">{duplicado.detalle}</p>}
-      <p className="mt-1 font-semibold">No se puede registrar su ingreso a este examen.</p>
-    </div>
-  );
-}
-
-// Datos de la situacion excepcional (HU-25) registrada para el estudiante en el examen.
-function CajaSituacion({ situacion }) {
-  return (
-    <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <p className="font-semibold">
-        Situación excepcional: {situacion.tipo} — registrada a las {situacion.hora}
-        {situacion.registrado_por ? ` por ${situacion.registrado_por}` : ''}.
-      </p>
-      {situacion.descripcion && <p className="mt-0.5">Descripción: {situacion.descripcion}</p>}
-      {situacion.ambiente_destino && <p className="mt-0.5">Ambiente de destino: {situacion.ambiente_destino}</p>}
-      {situacion.bloquea_ingreso && (
-        <p className="mt-1 font-semibold text-red-700">No se puede registrar su ingreso mientras tenga esta situación excepcional.</p>
-      )}
-    </div>
-  );
-}
-
-function FilaVentana({ etiqueta, children }) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:gap-4 py-1 text-sm">
-      <dt className="sm:w-40 sm:shrink-0 text-gray-500">{etiqueta}</dt>
-      <dd className="text-gray-800 break-words min-w-0">{children}</dd>
-    </div>
-  );
-}
-
-function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegistrada, onCerrar }) {
-  const sugerido = tipos.find((t) => t.codigo === riesgo.tipo_sugerido) ?? tipos[0];
-  // Con una situacion excepcional registrada, el tipo es el de esa situacion y no se cambia.
-  const tipoFijo = riesgo.tipo_fijo ?? null;
-  const [tipoId, setTipoId] = useState(tipoFijo ? String(tipoFijo.id) : sugerido ? String(sugerido.id) : '');
-  const [descripcion, setDescripcion] = useState('');
-  const [errores, setErrores] = useState({});
-  const [guardando, setGuardando] = useState(false);
-  const alto = riesgo.nivel === 'Alto';
-  const c = contexto ?? {};
-
-  // Se cierra con la tecla Escape.
-  useEffect(() => {
-    const tecla = (e) => e.key === 'Escape' && onCerrar();
-    window.addEventListener('keydown', tecla);
-    return () => window.removeEventListener('keydown', tecla);
-  }, [onCerrar]);
-
-  async function registrar(e) {
-    e.preventDefault();
-    const nuevos = {};
-    if (!tipoId) nuevos.tipo = 'El campo Tipo de incidencia es obligatorio.';
-    // Con una situacion excepcional, la descripcion es la de esa situacion (no se escribe otra).
-    if (!tipoFijo && !descripcion.trim()) nuevos.descripcion = 'El campo Descripción es obligatorio.';
-    setErrores(nuevos);
-    if (Object.keys(nuevos).length) return;
-    setGuardando(true);
-    try {
-      const res = await api.post(`/control-ingreso/riesgos/${riesgo.id}/incidencia`, {
-        tipo_incidencia_id: Number(tipoId),
-        ...(tipoFijo ? {} : { descripcion: descripcion.trim() }),
-      });
-      onRegistrada(res.data.riesgo, res.data.message);
-    } catch (err) {
-      setErrores({ general: primerError(err, 'No se pudo registrar la incidencia. Intente nuevamente.') });
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 overflow-y-auto" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="titulo-riesgo" className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl my-6">
-        <div className={`flex items-start justify-between gap-3 rounded-t-2xl px-5 py-4 ${alto ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
-          <div className="flex items-start gap-3">
-            <span className="mt-0.5 shrink-0"><AlertaIcon size={24} /></span>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Central de riesgos · Riesgo {riesgo.nivel}</p>
-              <h2 id="titulo-riesgo" className="text-lg font-bold">{TITULOS_RIESGO[riesgo.motivo] ?? riesgo.motivo}</h2>
-            </div>
-          </div>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-xl leading-none opacity-80 hover:opacity-100">✕</button>
-        </div>
-
-        <div className="px-5 py-4">
-          <h3 className="text-sm font-semibold text-gray-800 mb-1">Incidencia detectada</h3>
-          <dl className="mb-3">
-            <FilaVentana etiqueta="Estudiante">{riesgo.nombre ?? <span className="font-medium text-red-700">Persona no registrada</span>}</FilaVentana>
-            <FilaVentana etiqueta="Código / documento">{riesgo.codigo}</FilaVentana>
-            <FilaVentana etiqueta="Motivo">{riesgo.motivo}</FilaVentana>
-            <FilaVentana etiqueta="Fecha y hora">{riesgo.fecha} · {riesgo.hora}</FilaVentana>
-            <FilaVentana etiqueta="Antecedentes">
-              {riesgo.antecedentes > 1 ? (
-                <span className="font-semibold text-red-700">{riesgo.antecedentes} intentos (reincidente)</span>
-              ) : (
-                'Primer intento'
-              )}
-            </FilaVentana>
-            <FilaVentana etiqueta="Verificado por">{riesgo.registrado_por}</FilaVentana>
-          </dl>
-
-          {/* Detalle segun el caso */}
-          {c.expulsion && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-              <p className="font-semibold">Fue expulsado a las {c.expulsion.hora}{c.expulsion.registrado_por ? ` por ${c.expulsion.registrado_por}` : ''}.</p>
-              <p className="mt-0.5">Motivo de la expulsión: {c.expulsion.motivo}</p>
-            </div>
-          )}
-          {c.duplicado && (
-            <div className="mb-3">
-              <CajaDuplicado duplicado={c.duplicado} />
-            </div>
-          )}
-          {!c.expulsion && c.situacion && (
-            <div className="mb-3">
-              <CajaSituacion situacion={c.situacion} />
-            </div>
-          )}
-          {!c.expulsion && c.ingreso_previo && (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <p className="font-semibold">Ya registró su ingreso a este examen a las {c.ingreso_previo.hora}.</p>
-              <p className="mt-0.5">
-                Registrado por {c.ingreso_previo.registrado_por}
-                {c.ingreso_previo.ambiente ? ` · Ambiente: ${c.ingreso_previo.ambiente}` : ''}. No se puede registrar un segundo ingreso.
-              </p>
-            </div>
-          )}
-          {c.otro_examen && (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{c.otro_examen.mensaje}</div>
-          )}
-          {c.estado === 'no_habilitado' && c.motivo && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-              <span className="font-semibold">Motivo de inhabilitación:</span> {c.motivo}
-            </div>
-          )}
-          {c.mensaje_estado && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{c.mensaje_estado}</div>
-          )}
-          {c.noEncontrado && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-              {c.noEncontrado} El código o documento ingresado no pertenece a ningún estudiante registrado.
-            </div>
-          )}
-
-          {riesgo.incidencia ? (
-            <div className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
-              <p className="font-semibold">Incidencia registrada: {riesgo.incidencia.tipo} ({riesgo.incidencia.hora})</p>
-              {riesgo.incidencia.descripcion && <p className="mt-1 text-green-900">{riesgo.incidencia.descripcion}</p>}
-            </div>
-          ) : puedeRegistrar ? (
-            <form onSubmit={registrar} noValidate className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-              <h3 className="text-sm font-semibold text-gray-800 mb-2">Registrar incidencia</h3>
-              <div className="grid gap-3">
-                <div>
-                  <label htmlFor="tipo-riesgo" className="block text-xs font-medium text-gray-700 mb-1">Tipo de incidencia</label>
-                  {tipoFijo ? (
-                    <>
-                      <input id="tipo-riesgo" className="input bg-gray-100 text-gray-700 cursor-not-allowed" value={tipoFijo.nombre} readOnly disabled />
-                      <p className="text-xs text-gray-500 mt-1">Es el tipo de la situación excepcional registrada para el estudiante; no se puede cambiar.</p>
-                    </>
-                  ) : (
-                    <select id="tipo-riesgo" className="input bg-white" value={tipoId} onChange={(e) => setTipoId(e.target.value)}>
-                      <option value="">Seleccione un tipo</option>
-                      {tipos.map((t) => (
-                        <option key={t.id} value={t.id}>{t.nombre}</option>
-                      ))}
-                    </select>
-                  )}
-                  {errores.tipo && <p className="text-xs text-red-600 mt-1">{errores.tipo}</p>}
-                </div>
-                {tipoFijo ? (
-                  <p className="text-xs text-gray-600">
-                    Se registra con la descripción de la situación excepcional:{' '}
-                    <span className="font-medium text-gray-800">{c.situacion?.descripcion ?? 'la registrada para el estudiante'}</span>
-                  </p>
-                ) : (
-                <div>
-                  <label htmlFor="descripcion-riesgo" className="block text-xs font-medium text-gray-700 mb-1">Descripción</label>
-                  <textarea
-                    id="descripcion-riesgo"
-                    className="input bg-white"
-                    rows={3}
-                    maxLength={500}
-                    placeholder="Describe lo que ocurrió y qué se hizo (ej.: volvió a presentarse en la puerta; se le negó o permitió el ingreso)."
-                    value={descripcion}
-                    onChange={(e) => setDescripcion(e.target.value)}
-                  />
-                  <p className="text-xs text-gray-400 mt-0.5">{descripcion.length}/500</p>
-                  {errores.descripcion && <p className="text-xs text-red-600 mt-1">{errores.descripcion}</p>}
-                </div>
-                )}
-              </div>
-              {errores.general && <p className="text-sm text-red-600 mt-2">{errores.general}</p>}
-              <div className="flex flex-wrap justify-end gap-2 mt-3">
-                <button type="button" onClick={onCerrar} className="border border-gray-300 rounded-lg px-4 py-2 text-sm text-gray-700 hover:bg-white">
-                  Ahora no
-                </button>
-                <button
-                  type="submit"
-                  disabled={guardando}
-                  className={`text-white text-sm font-medium rounded-lg px-5 py-2 disabled:opacity-60 ${alto ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-600 hover:bg-amber-700'}`}
-                >
-                  {guardando ? 'Registrando...' : 'Registrar incidencia'}
-                </button>
-              </div>
-            </form>
-          ) : null}
-
-          {(riesgo.incidencia || !puedeRegistrar) && (
-            <div className="flex justify-end mt-3">
-              <button type="button" onClick={onCerrar} className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow">
-                Cerrar
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

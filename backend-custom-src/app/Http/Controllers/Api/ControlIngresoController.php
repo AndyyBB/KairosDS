@@ -823,7 +823,8 @@ class ControlIngresoController extends Controller
             ->with(['habilitacion.estudiante.carreras', 'habilitacion.estudiante.carrera', 'usuario', 'ambiente'])
             ->orderByDesc('fecha_hora_ingreso')
             ->orderByDesc('id')
-            ->limit(10)
+            // Prueba con la licenciada: solo los 5 ultimos (con 10 la pantalla quedaba cargada).
+            ->limit(5)
             ->get()
             ->map(fn (Ingreso $i) => $this->filaIngreso($i))
             ->values();
