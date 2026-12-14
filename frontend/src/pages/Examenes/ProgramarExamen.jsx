@@ -210,8 +210,8 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
         setOriginal({ fecha, hora });
         setEstadoExamen(ex.estado_actual ?? ex.estado);
         setResumen({
-          titulo: [ex.tipo_nombre, ex.materia?.nombre ?? 'Examen'].filter(Boolean).join(' · '),
-          detalle: `${fechaDMA(fecha)} ${hora} · ${ambientesDeExamen(ex)} · ${ex.estado_actual ?? ex.estado}`,
+          titulo: [ex.tipo_nombre, ex.materia?.nombre ?? 'Examen'].filter(Boolean).join(' de '),
+          detalle: `${fechaDMA(fecha)} ${hora}, ${ambientesDeExamen(ex)}, ${ex.estado_actual ?? ex.estado}`,
         });
       })
       .catch((err) => setError(primerError(err, 'No se pudo cargar el examen.')));
@@ -278,6 +278,19 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
   const docentesYAdministradores = usuariosDisponibles.filter((u) => u.rol !== ROL_PERSONAL_CONTROL);
   const personalDeControl = usuariosDisponibles.filter((u) => u.rol === ROL_PERSONAL_CONTROL);
   const errorDe = (campo) => errores[campo] || Object.entries(errores).find(([c]) => c.startsWith(`${campo}.`))?.[1];
+
+  // "Compartir con" plegado; se abre solo si hay un error en esas listas.
+  const [verCompartir, setVerCompartir] = useState(false);
+  const compartirAbierto = verCompartir || Boolean(errorDe('responsables') || errorDe('personal_control'));
+  const nDocentes = soloLectura ? compartidoCon.length : form.responsables.length;
+  const nPersonal = soloLectura ? personalAsignado.length : form.personal_control.length;
+  const totalCompartido = nDocentes + nPersonal;
+  const resumenCompartido = [
+    nDocentes ? `${nDocentes} docente${nDocentes === 1 ? '' : 's'} o administrador${nDocentes === 1 ? '' : 'es'}` : '',
+    nPersonal ? `${nPersonal} de control de ingreso` : '',
+  ]
+    .filter(Boolean)
+    .join(' y ');
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -664,48 +677,85 @@ export default function ProgramarExamen({ modo = 'registrar' }) {
           </Campo>
         )}
 
-        <Campo label="Compartir con docentes y administradores (opcional)" icon={<UsersIcon />} error={errorDe('responsables')}>
-          {soloLectura ? (
-            <p className="text-sm text-gray-700">
-              {compartidoCon.length ? compartidoCon.map((u) => u.nombre_completo).join(', ') : 'No está compartido con nadie.'}
-            </p>
-          ) : (
-            <CompartirCon
-              usuarios={docentesYAdministradores}
-              seleccionados={form.responsables}
-              // Al programar, el creador es el usuario actual; al editar, quien creo el examen.
-              creadorId={editando ? creador?.id : usuario?.id}
-              onAlternar={(id) => alternarUsuario('responsables', id)}
-              placeholder="Buscar docente o administrador por nombre o correo..."
-              vacio={(n) => (n
-                ? `Compartido con ${n} usuario${n === 1 ? '' : 's'}. `
-                : 'Si no eliges a nadie, solo tú y los administradores podrán modificar el examen. ')}
-              ayuda="Quienes reciban el examen pueden editarlo e inscribir, habilitar o importar estudiantes, pero no eliminarlo."
-            />
+        {/* Prueba con la licenciada: "Compartir con" plegado (como la central de riesgos del
+            examen) para que el formulario no este tan cargado. Se abre con la flecha. */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setVerCompartir((v) => !v)}
+            aria-expanded={compartirAbierto}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-gray-100 px-4 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-200"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={`transition-transform ${compartirAbierto ? 'rotate-180' : ''}`}
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+            Compartir con
+            {totalCompartido > 0 && (
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-gray-700">{totalCompartido}</span>
+            )}
+          </button>
+          {!compartirAbierto && totalCompartido > 0 && (
+            <p className="mt-1.5 text-center text-xs text-gray-500">{resumenCompartido}</p>
           )}
-        </Campo>
+        </div>
 
-        <Campo label="Compartir con personal de control de ingreso" icon={<ShieldIcon />} error={errorDe('personal_control')}>
-          {soloLectura ? (
-            <p className="text-sm text-gray-700">
-              {personalAsignado.length
-                ? personalAsignado.map((u) => u.nombre_completo).join(', ')
-                : 'Sin personal de control asignado (solo un administrador puede hacer el control de ingreso).'}
-            </p>
-          ) : (
-            <CompartirCon
-              usuarios={personalDeControl}
-              seleccionados={form.personal_control}
-              onAlternar={(id) => alternarUsuario('personal_control', id)}
-              placeholder="Buscar personal de control por nombre o correo..."
-              mostrarRol={false}
-              vacio={(n) => (n
-                ? `${n} persona${n === 1 ? '' : 's'} de control asignada${n === 1 ? '' : 's'}. `
-                : 'Sin personal asignado: ningún personal de control podrá hacer el control de ingreso de este examen, solo un administrador. ')}
-              ayuda="Solo el personal elegido ve este examen en Control de ingreso, Consultas e Incidencias."
-            />
-          )}
-        </Campo>
+        {compartirAbierto && (
+          <div className="space-y-5">
+            <Campo label="Compartir con docentes y administradores (opcional)" icon={<UsersIcon />} error={errorDe('responsables')}>
+              {soloLectura ? (
+                <p className="text-sm text-gray-700">
+                  {compartidoCon.length ? compartidoCon.map((u) => u.nombre_completo).join(', ') : 'No está compartido con nadie.'}
+                </p>
+              ) : (
+                <CompartirCon
+                  usuarios={docentesYAdministradores}
+                  seleccionados={form.responsables}
+                  // Al programar, el creador es el usuario actual; al editar, quien creo el examen.
+                  creadorId={editando ? creador?.id : usuario?.id}
+                  onAlternar={(id) => alternarUsuario('responsables', id)}
+                  placeholder="Buscar docente o administrador por nombre o correo..."
+                  vacio={(n) => (n
+                    ? `Compartido con ${n} usuario${n === 1 ? '' : 's'}. `
+                    : 'Si no eliges a nadie, solo tú y los administradores podrán modificar el examen. ')}
+                  ayuda="Quienes reciban el examen pueden editarlo e inscribir, habilitar o importar estudiantes, pero no eliminarlo."
+                />
+              )}
+            </Campo>
+
+            <Campo label="Compartir con personal de control de ingreso" icon={<ShieldIcon />} error={errorDe('personal_control')}>
+              {soloLectura ? (
+                <p className="text-sm text-gray-700">
+                  {personalAsignado.length
+                    ? personalAsignado.map((u) => u.nombre_completo).join(', ')
+                    : 'Sin personal de control asignado (solo un administrador puede hacer el control de ingreso).'}
+                </p>
+              ) : (
+                <CompartirCon
+                  usuarios={personalDeControl}
+                  seleccionados={form.personal_control}
+                  onAlternar={(id) => alternarUsuario('personal_control', id)}
+                  placeholder="Buscar personal de control por nombre o correo..."
+                  mostrarRol={false}
+                  vacio={(n) => (n
+                    ? `${n} persona${n === 1 ? '' : 's'} de control asignada${n === 1 ? '' : 's'}. `
+                    : 'Sin personal asignado: ningún personal de control podrá hacer el control de ingreso de este examen, solo un administrador. ')}
+                  ayuda="Solo el personal elegido ve este examen en Control de ingreso, Consultas e Incidencias."
+                />
+              )}
+            </Campo>
+          </div>
+        )}
         </fieldset>
 
         <BotonesFormulario
