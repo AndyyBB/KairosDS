@@ -356,7 +356,7 @@ export default function Layout() {
             <div className="flex flex-col items-center gap-1.5">
               <span
                 tabIndex={0}
-                {...conAyuda(`${usuario?.nombre_completo ?? ''} · ${capitalizar(usuario?.rol?.nombre)}`)}
+                {...conAyuda(`${usuario?.nombre_completo ?? ''} (${capitalizar(usuario?.rol?.nombre)})`)}
                 className="mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-kairos-gradient text-xs font-semibold text-white"
               >
                 {iniciales(usuario?.nombre_completo)}

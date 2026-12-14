@@ -211,7 +211,7 @@ export default function Home() {
       </section>
 
       <footer className="flex flex-col items-center gap-1 border-t border-gray-100 py-8 text-center text-xs text-gray-400 sm:flex-row sm:justify-between sm:text-left">
-        <p>© 2026 Kairos Digital Systems S.R.L. · Cochabamba, Bolivia</p>
+        <p>© 2026 Kairos Digital Systems S.R.L., Cochabamba, Bolivia</p>
         <p>Desarrollado con Laravel, React y PostgreSQL</p>
       </footer>
     </div>

@@ -263,7 +263,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
       {(modo === 'editar' || modo === 'eliminar') && (
         <SelectorEstudiante
           modo={modo}
-          seleccionado={editando ? (original ? { titulo: original.nombre_completo, detalle: `${original.codigo_universitario} · ${original.documento_identidad || "sin CI"}` } : { titulo: 'Cargando...' }) : null}
+          seleccionado={editando ? (original ? { titulo: original.nombre_completo, detalle: `${original.codigo_universitario}, ${original.documento_identidad ? `CI ${original.documento_identidad}` : "sin CI"}` } : { titulo: 'Cargando...' }) : null}
         />
       )}
 

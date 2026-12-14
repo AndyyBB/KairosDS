@@ -122,7 +122,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
               {terminado ? 'Terminó' : reloj(restante)}
             </span>
             <span className="mt-1 block text-[11px] text-gray-500">
-              {terminado ? `a las ${ventana.fin}` : `quedan · termina ${ventana.fin}`}
+              {terminado ? `a las ${ventana.fin}` : `quedan, termina a las ${ventana.fin}`}
             </span>
           </div>
         )}

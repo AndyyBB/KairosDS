@@ -57,7 +57,7 @@ function CampoMultiple({ campo, valor, onCambiar }) {
         <span className="block text-xs font-medium text-gray-600">{campo.etiqueta}</span>
         {elegidos.length > 0 && (
           <button type="button" onClick={() => onCambiar([])} className="text-[11px] text-kairos-700 hover:underline">
-            {elegidos.length} elegida{elegidos.length === 1 ? '' : 's'} · Quitar
+            Quitar {elegidos.length} elegida{elegidos.length === 1 ? '' : 's'}
           </button>
         )}
       </div>

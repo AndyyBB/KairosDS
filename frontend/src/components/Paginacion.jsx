@@ -6,7 +6,7 @@ export default function Paginacion({ pagina, ultima, total, onCambiar }) {
   return (
     <div className="flex items-center justify-between mt-4 text-sm text-gray-500">
       <span>
-        Página {pagina} de {ultima} · {total} en total
+        Página {pagina} de {ultima} ({total} en total)
       </span>
       <div className="space-x-2">
         <button

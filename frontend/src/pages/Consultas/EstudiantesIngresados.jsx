@@ -62,7 +62,7 @@ export default function EstudiantesIngresados() {
             </div>
             <p className="text-xs text-gray-500 inline-flex items-center gap-2">
               <span className="inline-block h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-              Actualizado a las {datos.actualizado} · se actualiza cada 5 segundos
+              Actualizado a las {datos.actualizado} (se actualiza cada 5 segundos)
             </p>
           </div>
 
@@ -86,7 +86,7 @@ export default function EstudiantesIngresados() {
                     celda: (f) => (
                       <>
                         {f.nombre}
-                        {f.expulsado && <Insignia>Expulsado{f.hora_expulsion ? ` · ${f.hora_expulsion}` : ''}</Insignia>}
+                        {f.expulsado && <Insignia>Expulsado{f.hora_expulsion ? ` a las ${f.hora_expulsion}` : ''}</Insignia>}
                       </>
                     ),
                   },

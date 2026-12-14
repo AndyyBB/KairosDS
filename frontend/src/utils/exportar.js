@@ -78,7 +78,7 @@ export async function exportarPDF(r) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(70);
-  const lineas = [r.subtitulo, ...(r.filtros?.length ? [`Filtros: ${r.filtros.join(' · ')}`] : []), ...(r.resumen ?? [])].filter(Boolean);
+  const lineas = [r.subtitulo, ...(r.filtros?.length ? [`Filtros: ${r.filtros.join(', ')}`] : []), ...(r.resumen ?? [])].filter(Boolean);
   lineas.forEach((l) => {
     const partes = doc.splitTextToSize(l, ancho - 28);
     doc.text(partes, 14, y);
@@ -127,7 +127,7 @@ export async function exportarPDF(r) {
     doc.setPage(p);
     doc.setFontSize(8);
     doc.setTextColor(130);
-    doc.text(`${EMPRESA} · ${r.titulo}`, 14, doc.internal.pageSize.getHeight() - 7);
+    doc.text(`${EMPRESA}, ${r.titulo}`, 14, doc.internal.pageSize.getHeight() - 7);
     doc.setTextColor(130);
     doc.text(`Página ${p} de ${paginas}`, ancho - 14, doc.internal.pageSize.getHeight() - 7, { align: 'right' });
   }
@@ -246,8 +246,8 @@ export function exportarExcel(r) {
   };
 
   agregar([[r.titulo, 1]]);
-  agregar([[`${EMPRESA} · ${SISTEMA}`, 4]]);
-  [r.subtitulo, ...(r.filtros?.length ? [`Filtros: ${r.filtros.join(' · ')}`] : []), ...(r.resumen ?? []), textoGenerado(r.generado)]
+  agregar([[`${EMPRESA}, ${SISTEMA}`, 4]]);
+  [r.subtitulo, ...(r.filtros?.length ? [`Filtros: ${r.filtros.join(', ')}`] : []), ...(r.resumen ?? []), textoGenerado(r.generado)]
     .filter(Boolean)
     .forEach((l) => agregar([[l, 4]]));
   // Reporte de examen: varias tablas (secciones) en la misma hoja, una debajo de otra.

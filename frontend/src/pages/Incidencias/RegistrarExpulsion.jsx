@@ -131,7 +131,7 @@ export default function RegistrarExpulsion() {
             <Dato etiqueta="Nombre completo" valor={encontrado.estudiante.nombre_completo} />
             <Dato etiqueta="Código universitario" valor={encontrado.estudiante.codigo_universitario} />
             <Dato etiqueta="Carrera" valor={encontrado.estudiante.carrera} />
-            <Dato etiqueta="Ingreso registrado" valor={`${encontrado.ingreso.hora} · Ambiente ${encontrado.ingreso.ambiente ?? '—'}`} />
+            <Dato etiqueta="Ingreso registrado" valor={`${encontrado.ingreso.hora}, ambiente ${encontrado.ingreso.ambiente ?? '—'}`} />
           </dl>
         )}
 
@@ -149,7 +149,7 @@ export default function RegistrarExpulsion() {
           />
           <div className="flex justify-between gap-3 mt-1">
             <p className="text-xs text-red-600">{errores.motivo}</p>
-            <p className="text-xs text-gray-400 shrink-0">{motivo.length}/{MAX} · La hora se toma del servidor al registrar.</p>
+            <p className="text-xs text-gray-400 shrink-0">{motivo.length}/{MAX}. La hora se toma del servidor al registrar.</p>
           </div>
         </div>
 

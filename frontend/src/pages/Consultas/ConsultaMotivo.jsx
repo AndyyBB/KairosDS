@@ -122,14 +122,14 @@ export default function ConsultaMotivo() {
               <Dato etiqueta="Nombre completo" valor={resultado.estudiante.nombre_completo} />
               <Dato etiqueta="Código universitario" valor={resultado.estudiante.codigo_universitario} />
               <Dato etiqueta="Documento de identidad" valor={resultado.estudiante.documento_identidad || "No registrado"} />
-              <Dato etiqueta="Examen" valor={`${resultado.examen.asignatura} · ${resultado.examen.fecha} · ${resultado.examen.hora}`} />
+              <Dato etiqueta="Examen" valor={`${resultado.examen.asignatura}, ${resultado.examen.fecha} a las ${resultado.examen.hora}`} />
             </dl>
             <div className="mt-4 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-3">
               <span className="font-bold">Motivo:</span> {resultado.motivo}
             </div>
             <p className="mt-3 text-xs text-gray-400">
-              Consulta registrada en el historial de operaciones · {resultado.consultado.fecha} {resultado.consultado.hora}
-              {resultado.consultado.usuario ? ` · ${resultado.consultado.usuario}` : ''}
+              Consulta registrada en el historial de operaciones el {resultado.consultado.fecha} a las {resultado.consultado.hora}
+              {resultado.consultado.usuario ? ` por ${resultado.consultado.usuario}` : ''}.
             </p>
             <div className="flex justify-end mt-5">
               <button type="button" onClick={cerrar} className={btnSecundario} autoFocus>

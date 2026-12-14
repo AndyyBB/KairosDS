@@ -153,7 +153,7 @@ export default function RegistrarAmbiente({ modo = 'registrar' }) {
       {(modo === 'editar' || modo === 'eliminar') && (
         <SelectorAmbiente
           modo={modo}
-          seleccionado={editando ? (original ? { titulo: original.nombre, detalle: `Capacidad ${original.capacidad_maxima}${original.ubicacion ? ` · ${original.ubicacion}` : ''}` } : { titulo: 'Cargando...' }) : null}
+          seleccionado={editando ? (original ? { titulo: original.nombre, detalle: `Capacidad ${original.capacidad_maxima}${original.ubicacion ? `, ${original.ubicacion}` : ''}` } : { titulo: 'Cargando...' }) : null}
         />
       )}
 

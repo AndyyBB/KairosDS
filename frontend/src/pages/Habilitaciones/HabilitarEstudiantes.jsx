@@ -239,7 +239,7 @@ export default function HabilitarEstudiantes({ modo = 'habilitar' }) {
   }
 
   const etiqueta = (ex) =>
-    `${ex.tipo_nombre ? `${ex.tipo_nombre} · ` : ''}${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
+    `${ex.tipo_nombre ? `${ex.tipo_nombre} de ` : ''}${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
       ex.ambientes?.length ? ex.ambientes.map((a) => a.nombre).join(', ') : ex.ambiente?.nombre ?? ''
     }`;
 
@@ -359,7 +359,7 @@ export default function HabilitarEstudiantes({ modo = 'habilitar' }) {
                       {' '}/ <span className="font-semibold text-gray-700">{totalSinDecidir}</span> sin decidir
                     </>
                   )}
-                  {' · '}
+                  {'. '}
                   <span className="font-semibold text-gray-800">{marcados}</span> seleccionados
                 </p>
               </div>

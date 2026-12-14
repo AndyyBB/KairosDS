@@ -27,7 +27,7 @@ export default function ReporteAusentismo() {
       const avisos = data.finalizado ? [] : ['El examen todavía no finalizó: la lista de ausentes puede cambiar.'];
       setReporte({
         titulo: 'Ausentismo del examen',
-        subtitulo: `${ex.asignatura} · ${ex.fecha} · ${ex.hora} · ${ex.duracion} min · ${ex.ambientes}`,
+        subtitulo: `${ex.asignatura}, ${ex.fecha} a las ${ex.hora}, ${ex.duracion} min, ${ex.ambientes}`,
         filtros: [`Examen: ${etiquetaExamen(ex)}`],
         resumen: [`Ausentes: ${r.ausentes} de ${r.habilitados} habilitados (${r.porcentaje})`, ...avisos],
         generado: data.generado,

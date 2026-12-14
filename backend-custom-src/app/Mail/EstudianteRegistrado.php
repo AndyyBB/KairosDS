@@ -11,7 +11,9 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Str;
 
 // Presentacion final: correo al estudiante registrado en Kairos (desde "Registrar estudiante"
 // o al importar la lista de un examen desde Excel). Lleva todos sus datos y su codigo QR
@@ -36,9 +38,23 @@ class EstudianteRegistrado extends Mailable
         return $this->qr ??= CodigoQR::png((string) $this->estudiante->codigo_universitario, 8, 4);
     }
 
+    // Asunto propio: con examen lleva el examen y la fecha; asi Gmail no junta los correos en
+    // una conversacion (y no esconde partes del correo con "...").
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Tu registro en Kairos Digital Systems y tu código QR de ingreso');
+        if (! $this->examen) {
+            return new Envelope(subject: 'Kairos: tu registro y tu código QR de ingreso');
+        }
+        $this->examen->loadMissing('materia');
+        $examen = trim(($this->examen->tipo_nombre ? $this->examen->tipo_nombre.' de ' : 'Examen de ').($this->examen->materia?->nombre ?? ''));
+
+        return new Envelope(subject: "Kairos: {$examen} del ".$this->examen->fecha?->format('d/m/Y').', tu código QR de ingreso');
+    }
+
+    // Identificador unico en cada correo: Gmail no agrupa dos correos aunque tengan el mismo asunto.
+    public function headers(): Headers
+    {
+        return new Headers(text: ['X-Entity-Ref-ID' => (string) Str::uuid()]);
     }
 
     public function content(): Content

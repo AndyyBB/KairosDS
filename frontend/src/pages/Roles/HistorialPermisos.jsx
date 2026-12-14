@@ -128,7 +128,7 @@ export default function HistorialPermisos() {
                 <div className="flex flex-wrap gap-2">
                   {enFecha.permisos.map((p) => (
                     <span key={p.id} className="rounded-full bg-white border border-kairos-200 px-3 py-1 text-xs text-kairos-800">
-                      {p.modulo} · {p.accion}
+                      {p.modulo}: {p.accion}
                     </span>
                   ))}
                 </div>

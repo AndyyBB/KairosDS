@@ -123,7 +123,7 @@ export default function ImportarEstudiantes() {
   );
 
   const etiqueta = (ex) =>
-    `${ex.tipo_nombre ? `${ex.tipo_nombre} · ` : ''}${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
+    `${ex.tipo_nombre ? `${ex.tipo_nombre} de ` : ''}${ex.materia?.nombre} — ${fechaDMA(ex.fecha)} ${horaHM(ex.hora_inicio)} — ${
       ex.ambientes?.length ? ex.ambientes.map((a) => a.nombre).join(', ') : ex.ambiente?.nombre ?? ''
     }`;
 
@@ -197,7 +197,7 @@ function Paso({ numero, titulo, ayuda, accion, apagado = false, children }) {
             {numero}
           </span>
           <h2 className="text-base font-semibold text-gray-800">{titulo}</h2>
-          {ayuda && <span className="hidden sm:inline text-xs text-gray-400">· {ayuda}</span>}
+          {ayuda && <span className="hidden sm:inline text-xs text-gray-400">({ayuda})</span>}
         </div>
         {accion}
       </div>
@@ -323,7 +323,7 @@ function ArchivoLeido({ archivo, hojas, config, carreraNombre, omitidas, total, 
     [
       'Nombre',
       nombreColumna('completo')
-        ? `${nombreColumna('completo')} · ${config.orden === 'nombres' ? 'nombres y apellidos' : 'apellidos y nombres'}`
+        ? `${nombreColumna('completo')} (${config.orden === 'nombres' ? 'nombres y apellidos' : 'apellidos y nombres'})`
         : nombreSeparado,
     ],
     ['Correo', nombreColumna('correo') ?? 'con el código'],
@@ -341,7 +341,7 @@ function ArchivoLeido({ archivo, hojas, config, carreraNombre, omitidas, total, 
           <p className="truncate text-sm font-semibold text-gray-800">{archivo.name}</p>
           <p className="text-xs text-gray-500">
             {total} estudiante{total === 1 ? '' : 's'}
-            {omitidas.length > 0 && ` · ${omitidas.length} fila${omitidas.length === 1 ? '' : 's'} omitida${omitidas.length === 1 ? '' : 's'} (títulos o totales)`}
+            {omitidas.length > 0 && `, ${omitidas.length} fila${omitidas.length === 1 ? '' : 's'} omitida${omitidas.length === 1 ? '' : 's'} (títulos o totales)`}
           </p>
         </div>
         <button type="button" onClick={onCambiar} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
@@ -770,7 +770,7 @@ function AvisoCapacidad({ capacidad, examenId, onCerrar, className = 'mb-4' }) {
       <span className="shrink-0 text-amber-600"><AlertaIcon size={20} /></span>
       <div className="flex-1">
         <p className="font-semibold">
-          {capacidad.inscritos} estudiantes para {capacidad.lugares} lugares · faltan {capacidad.faltan}
+          {capacidad.inscritos} estudiantes para {capacidad.lugares} lugares, faltan {capacidad.faltan}
         </p>
         <p className="mt-0.5">{capacidad.mensaje}</p>
       </div>

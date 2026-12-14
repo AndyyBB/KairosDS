@@ -120,7 +120,7 @@ export default function CalendarioExamenes() {
           <div>
             <h2 className="font-semibold text-gray-800">Calendario de exámenes</h2>
             <p className="text-xs text-gray-500">
-              {cargando ? 'Cargando…' : `${totalMes} ${totalMes === 1 ? 'examen' : 'exámenes'} en ${MESES[vista.mes].toLowerCase()}`} · haz clic
+              {cargando ? 'Cargando…' : `${totalMes} ${totalMes === 1 ? 'examen' : 'exámenes'} en ${MESES[vista.mes].toLowerCase()}`}. Haz clic
               en un examen para ver sus datos
             </p>
           </div>
@@ -207,7 +207,7 @@ export default function CalendarioExamenes() {
                           e.stopPropagation();
                           abrir(ex);
                         }}
-                        title={`${horaDe(ex)} · ${ex.materia?.nombre ?? ''} · ${ambientesDe(ex)}`}
+                        title={`${horaDe(ex)}, ${ex.materia?.nombre ?? ''}, ${ambientesDe(ex)}`}
                         className={`block w-full rounded px-1 py-0.5 text-left text-[11px] leading-tight ${estiloDe(ex).chip}`}
                       >
                         <span className="block font-semibold">{horaDe(ex)}</span>
@@ -251,7 +251,7 @@ export default function CalendarioExamenes() {
                     </div>
                     <p className="mt-0.5 text-sm font-medium text-gray-800">{ex.materia?.nombre}</p>
                     <p className="text-xs text-gray-500">
-                      {ambientesDe(ex)} · {ex.duracion_min} min
+                      {ambientesDe(ex)}, {ex.duracion_min} min
                     </p>
                   </button>
                 </li>

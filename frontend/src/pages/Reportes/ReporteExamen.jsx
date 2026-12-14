@@ -72,15 +72,15 @@ export default function ReporteExamen() {
 
       setReporte({
         titulo: 'Reporte de examen',
-        subtitulo: `${ex.tipo ? `${ex.tipo} · ` : ''}${ex.asignatura} · ${ex.fecha} · ${ex.hora} a ${ex.fin} · ${ex.duracion} min · ${ex.ambientes}`,
+        subtitulo: `${ex.tipo ? `${ex.tipo} de ` : ''}${ex.asignatura}, ${ex.fecha} de ${ex.hora} a ${ex.fin} (${ex.duracion} min), ${ex.ambientes}`,
         filtros: [`Examen: ${etiquetaExamen(ex)}`],
         resumen: [
-          `Docente: ${ex.docente ?? '—'} · ${inicio}`,
-          `Habilitados: ${r.habilitados} · Asistentes: ${r.asistentes} (${r.porcentaje_asistencia}) · A tiempo: ${r.a_tiempo} · Tardíos: ${r.tardios} · Ausentes: ${r.ausentes} (${r.porcentaje_ausentismo})`,
+          `Docente: ${ex.docente ?? '—'}. ${inicio}.`,
+          `Habilitados: ${r.habilitados}. Asistentes: ${r.asistentes} (${r.porcentaje_asistencia}), de ellos ${r.a_tiempo} a tiempo y ${r.tardios} tardíos. Ausentes: ${r.ausentes} (${r.porcentaje_ausentismo}).`,
           ...(r.primer_ingreso
-            ? [`Ingreso: primero ${r.primer_ingreso} · último ${r.ultimo_ingreso}${r.duracion_ingreso !== null ? ` · duró ${r.duracion_ingreso} min` : ''}`]
+            ? [`Ingreso: el primero a las ${r.primer_ingreso} y el último a las ${r.ultimo_ingreso}${r.duracion_ingreso !== null ? ` (duró ${r.duracion_ingreso} min)` : ''}.`]
             : []),
-          `Central de riesgos: ${r.intentos} intentos · Riesgo alto: ${r.riesgo_alto} · Riesgo medio: ${r.riesgo_medio} · Con incidencia: ${r.con_incidencia} · Sin incidencia: ${r.sin_incidencia}`,
+          `Central de riesgos: ${r.intentos} intentos (${r.riesgo_alto} de riesgo alto y ${r.riesgo_medio} de riesgo medio), ${r.con_incidencia} con incidencia y ${r.sin_incidencia} sin incidencia.`,
           ...(r.por_motivo.length ? [`Por motivo: ${r.por_motivo.map((m) => `${m.motivo} (${m.cantidad})`).join(', ')}`] : []),
           ...(r.expulsados ? [`Expulsados: ${r.expulsados}`] : []),
         ],
@@ -88,11 +88,11 @@ export default function ReporteExamen() {
         panel: (
           <>
             <p className="mb-4 text-sm text-gray-600">
-              Docente: <b className="text-gray-800">{ex.docente ?? '—'}</b> · {inicio}
+              Docente: <b className="text-gray-800">{ex.docente ?? '—'}</b>. {inicio}.
               {r.primer_ingreso && (
                 <>
-                  {' '}· Ingreso de {r.primer_ingreso} a {r.ultimo_ingreso}
-                  {r.duracion_ingreso !== null && ` (${r.duracion_ingreso} min)`}
+                  {' '}Ingreso de {r.primer_ingreso} a {r.ultimo_ingreso}
+                  {r.duracion_ingreso !== null && ` (${r.duracion_ingreso} min)`}.
                 </>
               )}
             </p>
@@ -105,7 +105,7 @@ export default function ReporteExamen() {
               <Cifra
                 titulo="Central de riesgos"
                 valor={r.intentos}
-                detalle={`Alto ${r.riesgo_alto} · Medio ${r.riesgo_medio} · Sin incidencia ${r.sin_incidencia}`}
+                detalle={`Alto ${r.riesgo_alto}, medio ${r.riesgo_medio}, sin incidencia ${r.sin_incidencia}`}
                 tono={r.riesgo_alto ? 'text-red-700' : 'text-gray-800'}
               />
             </div>

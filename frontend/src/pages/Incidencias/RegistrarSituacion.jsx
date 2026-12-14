@@ -146,11 +146,11 @@ export default function RegistrarSituacion() {
           {estudiante ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-kairos-100 bg-kairos-50/40 px-4 py-2.5 text-sm">
               <span className="text-gray-800">
-                <span className="font-medium">{estudiante.estudiante.nombre_completo}</span> · {estudiante.estudiante.codigo_universitario} ·{' '}
+                <span className="font-medium">{estudiante.estudiante.nombre_completo}</span>, {estudiante.estudiante.codigo_universitario},{' '}
                 {estudiante.estudiante.carrera}
                 {estudiante.ingreso && (
                   <span className="block text-xs text-gray-500">
-                    Ingresó a las {estudiante.ingreso.hora} · Ambiente {estudiante.ingreso.ambiente}
+                    Ingresó a las {estudiante.ingreso.hora}, ambiente {estudiante.ingreso.ambiente}
                   </span>
                 )}
               </span>
@@ -218,7 +218,7 @@ export default function RegistrarSituacion() {
           />
           <div className="flex justify-between gap-3 mt-1">
             <p className="text-xs text-red-600">{errores.descripcion}</p>
-            <p className="text-xs text-gray-400 shrink-0">{descripcion.length}/{MAX} · La fecha y hora se toman del servidor.</p>
+            <p className="text-xs text-gray-400 shrink-0">{descripcion.length}/{MAX}. La fecha y hora se toman del servidor.</p>
           </div>
         </div>
 

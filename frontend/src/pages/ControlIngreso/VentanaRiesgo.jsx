@@ -113,7 +113,7 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
           <div className="flex items-start gap-3">
             <span className="mt-0.5 shrink-0"><AlertaIcon size={24} /></span>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Central de riesgos · Riesgo {riesgo.nivel}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-90">Central de riesgos, riesgo {riesgo.nivel}</p>
               <h2 id="titulo-riesgo" className="text-lg font-bold">{TITULOS_RIESGO[riesgo.motivo] ?? riesgo.motivo}</h2>
             </div>
           </div>
@@ -126,7 +126,7 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
             <FilaVentana etiqueta="Estudiante">{riesgo.nombre ?? <span className="font-medium text-red-700">Persona no registrada</span>}</FilaVentana>
             <FilaVentana etiqueta="Código / documento">{riesgo.codigo}</FilaVentana>
             <FilaVentana etiqueta="Motivo">{riesgo.motivo}</FilaVentana>
-            <FilaVentana etiqueta="Fecha y hora">{riesgo.fecha} · {riesgo.hora}</FilaVentana>
+            <FilaVentana etiqueta="Fecha y hora">{riesgo.fecha} a las {riesgo.hora}</FilaVentana>
             <FilaVentana etiqueta="Antecedentes">
               {riesgo.antecedentes > 1 ? (
                 <span className="font-semibold text-red-700">{riesgo.antecedentes} intentos (reincidente)</span>
@@ -159,7 +159,7 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
               <p className="font-semibold">Ya registró su ingreso a este examen a las {c.ingreso_previo.hora}.</p>
               <p className="mt-0.5">
                 Registrado por {c.ingreso_previo.registrado_por}
-                {c.ingreso_previo.ambiente ? ` · Ambiente: ${c.ingreso_previo.ambiente}` : ''}. No se puede registrar un segundo ingreso.
+                {c.ingreso_previo.ambiente ? `, en el ambiente ${c.ingreso_previo.ambiente}` : ''}. No se puede registrar un segundo ingreso.
               </p>
             </div>
           )}

@@ -58,11 +58,11 @@ export default function ReporteIntentos() {
       const incTxt = incidencia === 'con' ? 'Con incidencia' : incidencia === 'sin' ? 'Sin incidencia' : 'Con y sin incidencia';
       setReporte({
         titulo: 'Central de riesgos',
-        subtitulo: `${examenTxt} · ${periodo}`,
+        subtitulo: `${examenTxt}, ${periodo}`,
         filtros: [`Examen: ${examenTxt}`, `Periodo: ${periodo}`, `Nivel: ${nivelTxt}`, `Incidencia: ${incTxt}`],
         resumen: [
-          `Total: ${r.total} intentos · ${r.alto} de riesgo alto · ${r.medio} de riesgo medio`,
-          `${r.con_incidencia} con incidencia · ${r.sin_incidencia} sin incidencia · ${r.reincidentes} reincidentes`,
+          `Total: ${r.total} intentos (${r.alto} de riesgo alto y ${r.medio} de riesgo medio)`,
+          `${r.con_incidencia} con incidencia, ${r.sin_incidencia} sin incidencia y ${r.reincidentes} reincidentes`,
           ...(r.por_motivo.length ? [`Por motivo: ${r.por_motivo.map((m) => `${m.cantidad} ${m.motivo}`).join(', ')}`] : []),
         ],
         generado: data.generado,

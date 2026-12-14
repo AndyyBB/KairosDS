@@ -81,7 +81,7 @@ class ReporteController extends Controller
                 'hora_ingreso' => Formato::hora($i->fecha_hora_ingreso),
                 // Ventana de ingreso: a tiempo o tardio (minutos despues de la hora de inicio).
                 'minutos_tarde' => $i->minutos_tarde,
-                'llegada' => $i->minutos_tarde > 0 ? "Tardío · {$i->minutos_tarde} min" : 'A tiempo',
+                'llegada' => $i->minutos_tarde > 0 ? "Tardío ({$i->minutos_tarde} min)" : 'A tiempo',
                 'ambiente' => $i->ambiente?->nombre,
                 'expulsado' => (bool) $i->expulsion,
                 'hora_expulsion' => $i->expulsion ? Formato::hora($i->expulsion->fecha_hora) : null,
@@ -140,7 +140,7 @@ class ReporteController extends Controller
                 'carrera' => $d['carrera'] ?? '',
                 'hora_ingreso' => Formato::hora($i->fecha_hora_ingreso),
                 'minutos_tarde' => (int) $i->minutos_tarde,
-                'llegada' => $i->minutos_tarde > 0 ? "Tardío · {$i->minutos_tarde} min" : 'A tiempo',
+                'llegada' => $i->minutos_tarde > 0 ? "Tardío ({$i->minutos_tarde} min)" : 'A tiempo',
                 'ambiente' => $i->ambiente?->nombre,
                 'registrado_por' => $i->usuario?->nombre_completo,
                 'observacion' => $i->expulsion ? 'Expulsado a las '.Formato::hora($i->expulsion->fecha_hora) : '',

@@ -243,7 +243,7 @@ export default function RolesPermisos() {
                             Desde {vigencias[`${m.modulo}.${a.id}`].desde}
                             {vigencias[`${m.modulo}.${a.id}`].hasta
                               ? ` hasta ${vigencias[`${m.modulo}.${a.id}`].hasta}`
-                              : ' · sin fecha de fin'}
+                              : ', sin fecha de fin'}
                           </span>
                         )}
                       </td>

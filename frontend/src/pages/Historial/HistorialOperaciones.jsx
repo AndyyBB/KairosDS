@@ -133,7 +133,7 @@ export default function HistorialOperaciones() {
         />
         <div className="flex flex-wrap items-center justify-between gap-3 mt-3 text-sm text-gray-500">
           <span>
-            {datos.total ? `Mostrando ${datos.from} – ${datos.to} de ${datos.total} operaciones` : 'Mostrando 0 operaciones'} · Los registros del
+            {datos.total ? `Mostrando ${datos.from} – ${datos.to} de ${datos.total} operaciones` : 'Mostrando 0 operaciones'}. Los registros del
             historial no se pueden modificar ni eliminar.
           </span>
           {datos.last_page > 1 && (
