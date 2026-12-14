@@ -35,17 +35,17 @@
           <div style="font-size:13px;color:#6b7280;margin-top:8px;">Código {{ $e->codigo_universitario }}. También va adjunto en este correo.</div>
         </div>
 
-        @if ($examen)
+        @if ($datosExamen)
         <p style="margin-bottom:6px;font-weight:bold;">Fuiste inscrito y habilitado en este examen:</p>
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:14px;width:100%;background:#f8fcfc;border:1px solid #d5ecea;border-radius:8px;">
-          @if ($examen['tipo'])
-          <tr><td style="padding:5px 12px;color:#6b7280;width:40%;">Tipo</td><td style="padding:5px 12px;">{{ $examen['tipo'] }}</td></tr>
+          @if ($datosExamen['tipo'])
+          <tr><td style="padding:5px 12px;color:#6b7280;width:40%;">Tipo</td><td style="padding:5px 12px;">{{ $datosExamen['tipo'] }}</td></tr>
           @endif
-          <tr><td style="padding:5px 12px;color:#6b7280;">Asignatura</td><td style="padding:5px 12px;font-weight:bold;">{{ $examen['asignatura'] }}</td></tr>
-          <tr><td style="padding:5px 12px;color:#6b7280;">Fecha y hora</td><td style="padding:5px 12px;">{{ $examen['fecha'] }} a las {{ $examen['hora'] }} ({{ $examen['duracion'] }} min)</td></tr>
-          <tr><td style="padding:5px 12px;color:#6b7280;">Ambiente</td><td style="padding:5px 12px;">{{ $examen['ambientes'] }}</td></tr>
-          @if ($examen['normas'])
-          <tr><td style="padding:5px 12px;color:#6b7280;vertical-align:top;">Normas</td><td style="padding:5px 12px;white-space:pre-line;">{{ $examen['normas'] }}</td></tr>
+          <tr><td style="padding:5px 12px;color:#6b7280;">Asignatura</td><td style="padding:5px 12px;font-weight:bold;">{{ $datosExamen['asignatura'] }}</td></tr>
+          <tr><td style="padding:5px 12px;color:#6b7280;">Fecha y hora</td><td style="padding:5px 12px;">{{ $datosExamen['fecha'] }} a las {{ $datosExamen['hora'] }} ({{ $datosExamen['duracion'] }} min)</td></tr>
+          <tr><td style="padding:5px 12px;color:#6b7280;">Ambiente</td><td style="padding:5px 12px;">{{ $datosExamen['ambientes'] }}</td></tr>
+          @if ($datosExamen['normas'])
+          <tr><td style="padding:5px 12px;color:#6b7280;vertical-align:top;">Normas</td><td style="padding:5px 12px;white-space:pre-line;">{{ $datosExamen['normas'] }}</td></tr>
           @endif
         </table>
         @endif

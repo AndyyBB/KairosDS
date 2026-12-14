@@ -8,6 +8,7 @@ use App\Models\Estudiante;
 use App\Models\Examen;
 use App\Models\Habilitacion;
 use App\Models\InscripcionExamen;
+use App\Support\CorreoEstudiante;
 use Illuminate\Validation\ValidationException;
 
 class HabilitacionController extends Controller
@@ -77,6 +78,13 @@ class HabilitacionController extends Controller
             return response()->json(['message' => 'No tiene permisos para realizar esta acción.'], 403);
         }
 
+        // Prueba con la licenciada: si queda HABILITADO (y antes no lo estaba), se le envia un
+        // correo con los datos del examen y su codigo QR.
+        $estabaHabilitado = Habilitacion::where('estudiante_id', $data['estudiante_id'])
+            ->where('examen_id', $examen->id)
+            ->where('habilitado', true)
+            ->exists();
+
         $habilitacion = Habilitacion::updateOrCreate(
             ['estudiante_id' => $data['estudiante_id'], 'examen_id' => $examen->id],
             [
@@ -87,7 +95,13 @@ class HabilitacionController extends Controller
             ]
         );
 
-        return response()->json($habilitacion->load(['estudiante', 'motivo']), 201);
+        $habilitacion->load(['estudiante', 'motivo']);
+        $correo = false;
+        if ($data['habilitado'] && ! $estabaHabilitado && $habilitacion->estudiante) {
+            $correo = CorreoEstudiante::enviarHabilitacionDespues($habilitacion->estudiante, $examen, $request->user()?->nombre_completo);
+        }
+
+        return response()->json([...$habilitacion->toArray(), 'correo_enviandose' => $correo], 201);
     }
 
     // HU-05: Consulta del motivo de inhabilitacion de un estudiante

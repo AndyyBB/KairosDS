@@ -68,7 +68,9 @@ class EstudianteRegistrado extends Mailable
                 'carreras' => $carreras->implode(', '),
                 'fecha' => ($e->created_at ?? now())->timezone('America/La_Paz')->format('d/m/Y H:i'),
                 'registradoPor' => $this->registradoPor,
-                'examen' => $examen,
+                // Ojo: no se llama "examen" porque Laravel pasa a la vista las propiedades publicas
+                // del correo (public $examen, el modelo) y pisaba estos datos ya formateados.
+                'datosExamen' => $examen,
                 'qrPng' => $this->qrPng(),
             ],
         );

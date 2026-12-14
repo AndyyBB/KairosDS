@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Mail\EstudianteRegistrado;
+use App\Mail\HabilitadoEnExamen;
 use App\Models\Estudiante;
 use App\Models\Examen;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,25 @@ class CorreoEstudiante
 
             return false;
         }
+    }
+
+    // Habilitacion manual ("Habilitar estudiantes"): correo con los datos del examen y su QR.
+    // Se envia despues de responder, para que la pantalla no espere al servidor de correo.
+    public static function enviarHabilitacionDespues(Estudiante $estudiante, Examen $examen, ?string $habilitadoPor = null): bool
+    {
+        if (blank($estudiante->correo_institucional)) {
+            return false;
+        }
+        app()->terminating(function () use ($estudiante, $examen, $habilitadoPor) {
+            @ignore_user_abort(true);
+            try {
+                Mail::to($estudiante->correo_institucional)->send(new HabilitadoEnExamen($estudiante, $examen, $habilitadoPor));
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo enviar el correo de habilitación a '.$estudiante->correo_institucional.': '.$e->getMessage());
+            }
+        });
+
+        return true;
     }
 
     // Importacion desde Excel: los correos se envian DESPUES de responder, para que la pantalla

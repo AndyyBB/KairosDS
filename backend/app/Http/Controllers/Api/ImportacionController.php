@@ -275,12 +275,17 @@ class ImportacionController extends Controller
                 : ' '.$resumen['duplicados'].' estudiantes duplicados no se importaron y quedaron como incidencia en la central de riesgos.';
         }
 
-        // Presentacion final: correo con sus datos y su QR a cada estudiante NUEVO (se envian
-        // despues de responder, para no hacer esperar a la pantalla).
+        // Presentacion final: correo con sus datos, su QR y el examen a cada estudiante NUEVO y
+        // tambien a los que YA estaban registrados y se inscribieron en este examen (mismo formato
+        // de correo). Se envian despues de responder, para no hacer esperar a la pantalla.
         $correos = 0;
-        if (($data['enviar_correos'] ?? false) && $nuevosIds) {
-            $correos = count($nuevosIds);
-            CorreoEstudiante::enviarDespues($nuevosIds, $examen, $request->user()?->nombre_completo);
+        $paraCorreo = array_values(array_unique(array_merge(
+            $nuevosIds,
+            collect($revision)->where('estado', 'existente')->pluck('estudiante_existente_id')->filter()->all()
+        )));
+        if (($data['enviar_correos'] ?? false) && $paraCorreo) {
+            $correos = count($paraCorreo);
+            CorreoEstudiante::enviarDespues($paraCorreo, $examen, $request->user()?->nombre_completo);
             $mensaje .= $correos === 1
                 ? ' Se está enviando 1 correo con sus datos y su código QR.'
                 : " Se están enviando {$correos} correos con sus datos y su código QR (puede tardar unos minutos).";

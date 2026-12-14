@@ -387,7 +387,8 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
   const [error, setError] = useState('');
   // Importacion repetida (ventana de advertencia): texto del aviso.
   const [repetida, setRepetida] = useState('');
-  // Presentacion final: enviar a cada estudiante nuevo un correo con sus datos y su QR.
+  // Presentacion final: enviar a cada estudiante un correo con sus datos, su QR y el examen
+  // (a los nuevos y tambien a los que ya estaban registrados y se inscriben en este examen).
   const [enviarCorreos, setEnviarCorreos] = useState(true);
   // Aviso que queda despues de importar si los inscritos superan la capacidad de los ambientes.
   const [capacidadFinal, setCapacidadFinal] = useState(null);
@@ -515,7 +516,7 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
     const total = r.nuevos + (r.existentes ?? 0);
     let texto = `¿Importar ${total} estudiante${total === 1 ? '' : 's'} al examen?`;
     if (r.duplicados > 0) texto += ` ${r.duplicados} duplicado${r.duplicados === 1 ? '' : 's'} irá${r.duplicados === 1 ? '' : 'n'} a la central de riesgos.`;
-    if (enviarCorreos && r.nuevos > 0) texto += ` Se enviará su QR por correo a ${r.nuevos} estudiante${r.nuevos === 1 ? '' : 's'} nuevo${r.nuevos === 1 ? '' : 's'}.`;
+    if (enviarCorreos && total > 0) texto += ` Se enviará su QR y los datos del examen por correo a ${total} estudiante${total === 1 ? '' : 's'}.`;
     if (revision?.capacidad?.excede) {
       const f = revision.capacidad.faltan;
       texto += `\n\nAtención: faltan ${f} lugar${f === 1 ? '' : 'es'} en los ambientes del examen.`;
@@ -660,8 +661,8 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
           {/* Acciones (fijas arriba al bajar por la lista). */}
           <div className="sticky top-[64px] lg:top-0 z-20 -mx-5 mt-3 border-y border-gray-100 bg-white/95 px-5 py-3 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {r.nuevos > 0 ? (
-                <label className="flex cursor-pointer items-center gap-3 text-sm text-gray-700" title="Cada estudiante nuevo recibe sus datos, su código QR y los datos del examen en su correo institucional.">
+              {r.nuevos + (r.existentes ?? 0) > 0 ? (
+                <label className="flex cursor-pointer items-center gap-3 text-sm text-gray-700" title="Cada estudiante (nuevo o ya registrado) recibe sus datos, su código QR y los datos del examen en su correo institucional.">
                   <span className="relative inline-flex">
                     <input
                       type="checkbox"
@@ -673,8 +674,8 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
                     <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
                   </span>
                   <span>
-                    Enviar su QR por correo a los nuevos
-                    {r.nuevos > 450 && enviarCorreos && (
+                    Enviar su QR y el examen por correo
+                    {r.nuevos + (r.existentes ?? 0) > 450 && enviarCorreos && (
                       <span className="block text-[11px] text-amber-700">Gmail gratis envía hasta ~500 por día.</span>
                     )}
                   </span>

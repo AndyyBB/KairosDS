@@ -209,7 +209,7 @@ export default function HabilitarEstudiantes({ modo = 'habilitar' }) {
     setError('');
     setMensaje('');
     try {
-      await Promise.all(
+      const respuestas = await Promise.all(
         ids.map((id) =>
           api.post(`/examenes/${examenId}/habilitaciones`, {
             estudiante_id: id,
@@ -219,9 +219,13 @@ export default function HabilitarEstudiantes({ modo = 'habilitar' }) {
         )
       );
       const n = ids.length;
+      // Prueba con la licenciada: cada habilitado recibe un correo con el examen y su QR.
+      const correos = respuestas.filter((r) => r.data?.correo_enviandose).length;
       setMensaje(
         habilitar
-          ? `Habilitaciones registradas con éxito: ${n === 1 ? '1 estudiante habilitado' : `${n} estudiantes habilitados`}.`
+          ? `Habilitaciones registradas con éxito: ${n === 1 ? '1 estudiante habilitado' : `${n} estudiantes habilitados`}.${
+              correos ? ` Se ${correos === 1 ? 'está enviando 1 correo' : `están enviando ${correos} correos`} con los datos del examen y su código QR.` : ''
+            }`
           : `${n === 1 ? '1 estudiante deshabilitado' : `${n} estudiantes deshabilitados`} con éxito.`
       );
       await cargar();
