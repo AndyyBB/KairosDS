@@ -643,7 +643,7 @@ export default function ControlIngreso() {
                   ? {
                       tono: 'aviso',
                       titulo: 'Ingreso ya registrado',
-                      detalle: `Ingresó a las ${resultado.ingreso_previo.hora ?? '—'}${resultado.ingreso_previo.registrado_por ? ` · registrado por ${resultado.ingreso_previo.registrado_por}` : ''}${resultado.ingreso_previo.ambiente ? ` · ${resultado.ingreso_previo.ambiente}` : ''}.`,
+                      detalle: `Ingresó a las ${resultado.ingreso_previo.hora ?? '—'}${resultado.ingreso_previo.registrado_por ? `, registrado por ${resultado.ingreso_previo.registrado_por}` : ''}${resultado.ingreso_previo.ambiente ? `, en ${resultado.ingreso_previo.ambiente}` : ''}.`,
                     }
                   : habilitado && enOtroExamen
                     ? { tono: 'aviso', titulo: 'Está rindiendo otro examen', detalle: 'No puede ingresar a dos exámenes a la vez.' }
@@ -679,7 +679,7 @@ export default function ControlIngreso() {
             {examenes.map((ex) => (
               <option key={ex.id} value={String(ex.id)}>
                 {/* El tipo va primero: asi se ve aunque el texto se corte en el celular. */}
-                {`${ex.tipo ? `${ex.tipo} · ` : ''}${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
+                {`${ex.tipo ? `${ex.tipo} de ` : ''}${ex.asignatura} — ${ex.fecha} ${ex.hora} — ${ex.ambiente}`}
               </option>
             ))}
           </select>
@@ -736,25 +736,30 @@ export default function ControlIngreso() {
         {/* Metodo de verificacion */}
         {puedeRegistrar && !examenTerminado && (
           <form ref={formRef} onSubmit={enviar} noValidate className="border-t border-gray-100 p-5">
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-4" role="tablist" aria-label="Método de verificación">
-              {METODOS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={metodo === m.id}
-                  onClick={() => cambiarMetodo(m.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border px-2 sm:px-4 py-1.5 text-xs sm:text-sm transition-colors ${
-                    metodo === m.id
-                      ? 'border-kairos-200 bg-kairos-50 text-kairos-700 font-semibold'
-                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  <span className="hidden sm:inline-flex"><IconoMetodo id={m.id} /></span>
-                  <span className="sm:hidden">{m.corta}</span>
-                  <span className="hidden sm:inline">{m.etiqueta}</span>
-                </button>
-              ))}
+            {/* Metodo de verificacion: dos botones grandes y bien marcados (se ven claro en el celular,
+                en modo claro y oscuro). El elegido va relleno con el color de Kairos. */}
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Verificar con</p>
+            <div className="grid grid-cols-2 gap-2.5 mb-4 sm:max-w-md" role="tablist" aria-label="Método de verificación">
+              {METODOS.map((m) => {
+                const activo = metodo === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activo}
+                    onClick={() => cambiarMetodo(m.id)}
+                    className={`flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border-2 px-2 py-2.5 text-[13px] font-semibold transition sm:flex-row sm:gap-2 sm:px-3 sm:py-3 sm:text-sm ${
+                      activo
+                        ? 'border-transparent bg-kairos-gradient text-white shadow-glow'
+                        : 'border-gray-300 bg-white text-gray-700 hover:border-kairos-300 hover:bg-kairos-50'
+                    }`}
+                  >
+                    <span className="shrink-0"><IconoMetodo id={m.id} size={20} /></span>
+                    <span>{m.etiqueta}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3">
@@ -822,8 +827,8 @@ export default function ControlIngreso() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold leading-snug text-gray-800">{est.nombre}</span>
                         <span className="block truncate text-xs text-gray-500">
-                          {est.codigo} · CI {est.documento || 'no registrado'}
-                          {est.carrera ? ` · ${est.carrera}` : ''}
+                          {est.codigo}, CI {est.documento || 'no registrado'}
+                          {est.carrera ? `, ${est.carrera}` : ''}
                         </span>
                       </span>
                       {est.habilitado ? (
@@ -895,7 +900,7 @@ export default function ControlIngreso() {
                     : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50'
                 }`}
               >
-                {riesgoActual.incidencia ? 'Incidencia registrada' : 'En la central de riesgos · Registrar incidencia'}
+                {riesgoActual.incidencia ? 'Incidencia registrada' : 'En la central de riesgos: registrar incidencia'}
               </button>
             )}
           </div>
@@ -912,12 +917,12 @@ export default function ControlIngreso() {
                     {/* Llego despues de "Iniciar examen": solo una etiqueta (la incidencia se guarda sola). */}
                     {minutosTarde > 0 && (
                       <span className="inline-block whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-800">
-                        Tardío · {minutosTarde} min
+                        Tardío ({minutosTarde} min)
                       </span>
                     )}
                   </p>
                   <p className="text-sm text-gray-500">
-                    {resultado.estudiante.codigo_universitario} · CI {resultado.estudiante.documento_identidad || 'no registrado'}
+                    {resultado.estudiante.codigo_universitario}, CI {resultado.estudiante.documento_identidad || 'no registrado'}
                   </p>
                 </div>
               </div>
@@ -930,9 +935,9 @@ export default function ControlIngreso() {
               {enOtroExamen && (
                 <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   <p>
-                    <span className="font-semibold">Otro examen:</span> {resultado.otro_examen.asignatura} · {resultado.otro_examen.fecha} ·{' '}
+                    <span className="font-semibold">Otro examen:</span> {resultado.otro_examen.asignatura}, {resultado.otro_examen.fecha} a las{' '}
                     {resultado.otro_examen.hora}
-                    {resultado.otro_examen.ambiente ? ` · ${resultado.otro_examen.ambiente}` : ''} — ingresó a las{' '}
+                    {resultado.otro_examen.ambiente ? `, ${resultado.otro_examen.ambiente}` : ''}. Ingresó a las{' '}
                     {resultado.otro_examen.hora_ingreso}.
                   </p>
                   <label className="mt-3 flex items-center gap-2 font-medium">
@@ -964,7 +969,7 @@ export default function ControlIngreso() {
                           setErrorObservacion('');
                         }}
                       />
-                      <p className="text-xs text-amber-800 mt-1">{observacion.length}/300 · La hora de salida se toma del servidor.</p>
+                      <p className="text-xs text-amber-800 mt-1">{observacion.length}/300. La hora de salida se toma del servidor.</p>
                       {errorObservacion && <p className="text-xs text-red-600 mt-1">{errorObservacion}</p>}
                     </div>
                   )}
@@ -999,8 +1004,8 @@ export default function ControlIngreso() {
               <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-gray-100 pt-4">
                 {/* HU-11 (8): asignatura, fecha, hora y ambiente del examen */}
                 <p className="text-xs text-gray-500">
-                  {resultado.examen.tipo ? `${resultado.examen.tipo} · ` : ''}
-                  {resultado.examen.asignatura} · {resultado.examen.fecha} · {resultado.examen.hora} · {resultado.examen.ambiente}
+                  {resultado.examen.tipo ? `${resultado.examen.tipo} de ` : ''}
+                  {resultado.examen.asignatura}, {resultado.examen.fecha} a las {resultado.examen.hora}, {resultado.examen.ambiente}
                 </p>
                 {/* El boton solo aparece cuando el ingreso se puede registrar. */}
                 {!resultado.registrado && habilitado && !yaIngreso && !bloqueadoPorSituacion && !bloqueo && (
@@ -1033,7 +1038,7 @@ export default function ControlIngreso() {
             <h2 className="text-lg font-semibold text-gray-800">Últimos ingresos</h2>
             <span className="rounded-full bg-kairos-50 px-3 py-1 text-sm font-semibold text-kairos-700">
               {resumen.ingresados} ingresados / {resumen.habilitados} habilitados
-              {resumen.ventana?.tardios > 0 && ` · ${resumen.ventana.tardios} ${resumen.ventana.tardios === 1 ? 'tardío' : 'tardíos'}`}
+              {resumen.ventana?.tardios > 0 && `, ${resumen.ventana.tardios} ${resumen.ventana.tardios === 1 ? 'tardío' : 'tardíos'}`}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -1058,7 +1063,7 @@ export default function ControlIngreso() {
                     <td className="px-3 py-2 whitespace-nowrap">
                       {i.minutos_tarde > 0 ? (
                         <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                          Tardío · {i.minutos_tarde} min
+                          Tardío ({i.minutos_tarde} min)
                         </span>
                       ) : (
                         <span className="rounded-full border border-green-300 bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">A tiempo</span>
