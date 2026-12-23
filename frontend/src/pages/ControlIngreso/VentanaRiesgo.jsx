@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import { AlertaIcon } from '../../components/Iconos';
+import { CampoEvidencias, ListaEvidencias, paraEnviar } from '../../components/Evidencias';
 
 // Presentacion final (observacion de la licenciada): VENTANA de la central de riesgos.
 // Se usa en Control de ingreso y en Incidencias > Registrar incidencia. Se abre
@@ -72,6 +73,8 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
   const tipoFijo = riesgo.tipo_fijo ?? null;
   const [tipoId, setTipoId] = useState(tipoFijo ? String(tipoFijo.id) : sugerido ? String(sugerido.id) : '');
   const [descripcion, setDescripcion] = useState('');
+  // Observacion de la licenciada: evidencia (foto o PDF) distinta de la descripcion.
+  const [evidencias, setEvidencias] = useState([]);
   const [errores, setErrores] = useState({});
   const [guardando, setGuardando] = useState(false);
   const alto = riesgo.nivel === 'Alto';
@@ -97,6 +100,7 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
       const res = await api.post(`/control-ingreso/riesgos/${riesgo.id}/incidencia`, {
         tipo_incidencia_id: Number(tipoId),
         ...(tipoFijo ? {} : { descripcion: descripcion.trim() }),
+        ...(evidencias.length ? { evidencias: paraEnviar(evidencias) } : {}),
       });
       onRegistrada(res.data.riesgo, res.data.message);
     } catch (err) {
@@ -184,6 +188,12 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
             <div className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-800">
               <p className="font-semibold">Incidencia registrada: {riesgo.incidencia.tipo} ({riesgo.incidencia.hora})</p>
               {riesgo.incidencia.descripcion && <p className="mt-1 text-green-900">{riesgo.incidencia.descripcion}</p>}
+              <ListaEvidencias
+                evidencias={riesgo.incidencia.evidencias ?? []}
+                incidenciaId={riesgo.incidencia.id}
+                puedeAgregar={puedeRegistrar}
+                onCambio={(lista, texto) => onRegistrada({ ...riesgo, incidencia: { ...riesgo.incidencia, evidencias: lista } }, texto)}
+              />
             </div>
           ) : puedeRegistrar ? (
             <form onSubmit={registrar} noValidate className="rounded-xl border border-gray-200 bg-gray-50 p-4">
@@ -227,16 +237,19 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
                   {errores.descripcion && <p className="text-xs text-red-600 mt-1">{errores.descripcion}</p>}
                 </div>
                 )}
+                <CampoEvidencias valor={evidencias} onCambiar={setEvidencias} id="evidencias-riesgo" />
               </div>
               {errores.general && <p className="text-sm text-red-600 mt-2">{errores.general}</p>}
-              <div className="flex flex-wrap justify-end gap-2 mt-3">
-                <button type="button" onClick={onCerrar} className="border border-gray-300 rounded-lg px-4 py-2 text-sm text-gray-700 hover:bg-white">
+              {/* Observacion de la licenciada: los botones quedan a la vista sin hacer scroll y en
+                  verde (registrar la incidencia es el paso normal; no es una accion de riesgo). */}
+              <div className="barra-acciones -mx-4 -mb-4 mt-3 flex flex-wrap justify-end gap-2 rounded-b-xl px-4 py-3">
+                <button type="button" onClick={onCerrar} className="border border-gray-300 bg-white rounded-lg px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                   Ahora no
                 </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className={`text-white text-sm font-medium rounded-lg px-5 py-2 disabled:opacity-60 ${alto ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-600 hover:bg-amber-700'}`}
+                  className="bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 disabled:opacity-60"
                 >
                   {guardando ? 'Registrando...' : 'Registrar incidencia'}
                 </button>
@@ -246,7 +259,7 @@ export function VentanaRiesgo({ riesgo, contexto, tipos, puedeRegistrar, onRegis
 
           {(riesgo.incidencia || !puedeRegistrar) && (
             <div className="flex justify-end mt-3">
-              <button type="button" onClick={onCerrar} className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow">
+              <button type="button" onClick={onCerrar} className="border border-gray-300 bg-white rounded-lg px-5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Cerrar
               </button>
             </div>

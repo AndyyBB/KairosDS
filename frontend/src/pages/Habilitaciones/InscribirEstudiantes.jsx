@@ -353,7 +353,7 @@ function PanelInscribir({ examenId, cerrado = false }) {
               type="button"
               onClick={guardar}
               disabled={trabajando || (!todos && !marcados)}
-              className="inline-flex items-center gap-2 bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
+              className="inline-flex items-center gap-2 bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 transition active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none"
             >
               <CheckIcon size={16} />
               {trabajando ? 'Guardando...' : 'Guardar inscripciones'}

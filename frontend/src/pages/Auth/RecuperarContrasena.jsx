@@ -79,7 +79,7 @@ export default function RecuperarContrasena() {
         <button
           type="submit"
           disabled={enviando}
-          className="w-full rounded-xl bg-kairos-gradient py-3 text-sm font-semibold text-white shadow-glow transition hover:shadow-glow-lg hover:brightness-110 disabled:opacity-60"
+          className="w-full rounded-xl bg-exito py-3 text-sm font-semibold text-white transition disabled:opacity-60"
         >
           {enviando ? 'Enviando...' : 'Enviar contraseña temporal'}
         </button>

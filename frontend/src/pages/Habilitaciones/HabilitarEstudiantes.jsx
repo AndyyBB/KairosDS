@@ -370,7 +370,7 @@ export default function HabilitarEstudiantes({ modo = 'habilitar' }) {
                   disabled={guardando || !marcados}
                   className={
                     habilitar
-                      ? 'inline-flex items-center gap-2 bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none'
+                      ? 'inline-flex items-center gap-2 bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 transition active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none'
                       : 'inline-flex items-center gap-2 bg-red-600 text-white text-sm font-medium rounded-lg px-5 py-2 shadow-sm transition hover:bg-red-700 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none'
                   }
                 >

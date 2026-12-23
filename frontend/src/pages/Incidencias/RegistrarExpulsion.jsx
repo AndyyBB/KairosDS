@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/client';
+import { CampoEvidencias, paraEnviar } from '../../components/Evidencias';
 import { primerError } from '../../api/errores';
 import Encabezado from '../../components/Encabezado';
 import Aviso from '../../components/Aviso';
@@ -17,6 +18,7 @@ export default function RegistrarExpulsion() {
   const [valor, setValor] = useState('');
   const [encontrado, setEncontrado] = useState(null); // { estudiante, ingreso }
   const [motivo, setMotivo] = useState('');
+  const [evidencias, setEvidencias] = useState([]);
   const [errores, setErrores] = useState({});
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
@@ -63,10 +65,12 @@ export default function RegistrarExpulsion() {
         examen_id: Number(examenId),
         ingreso_id: encontrado.ingreso.id,
         motivo: motivo.trim(),
+        ...(evidencias.length ? { evidencias: paraEnviar(evidencias) } : {}),
       });
       setMensaje(data.message);
       setValor('');
       setMotivo('');
+      setEvidencias([]);
       setEncontrado(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -153,7 +157,11 @@ export default function RegistrarExpulsion() {
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-2">
+        {/* Observacion de la licenciada: evidencia (foto o PDF) distinta de la descripcion. */}
+        <CampoEvidencias valor={evidencias} onCambiar={setEvidencias} id="evidencias-expulsion" />
+
+        {/* Botones siempre a la vista (sin hacer scroll). */}
+        <div className="barra-acciones -mx-6 !-mb-6 flex justify-end gap-3 rounded-b-xl px-6 py-3">
           <button type="button" onClick={() => navigate('/')} className={btnSecundario}>
             Cancelar
           </button>

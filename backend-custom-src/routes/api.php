@@ -162,6 +162,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/tipos', [IncidenciaController::class, 'tipos']);
         Route::post('/estudiante', [IncidenciaController::class, 'buscarEstudiante']);
         Route::post('/situaciones', [IncidenciaController::class, 'registrarSituacion']);
+        // Observacion de la licenciada: evidencias (fotos o PDF) de las incidencias.
+        Route::post('/{incidencia}/evidencias', [IncidenciaController::class, 'agregarEvidencias'])->whereNumber('incidencia');
+    });
+    Route::get('/incidencias/evidencias/{evidencia}', [IncidenciaController::class, 'verEvidencia'])->middleware('permiso:control_ingreso.ver');
+
+    // Observacion de la licenciada: monitoreo del examen en curso (reporte en vivo de los examenes
+    // de hoy, sin volver a elegirlo desde Examenes). Quien controla el examen.
+    Route::middleware('permiso:control_ingreso.ver')->prefix('monitoreo')->group(function () {
+        Route::get('/examenes', [ReporteController::class, 'monitoreoExamenes']);
+        Route::get('/examenes/{examen}', [ReporteController::class, 'monitoreo']);
     });
 
     // HU-19, HU-20, HU-21 y HU-22: Reportes (roles Administrador y Docente).

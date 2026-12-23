@@ -211,7 +211,7 @@ export default function CalendarioExamenes() {
                         className={`block w-full rounded px-1 py-0.5 text-left text-[11px] leading-tight ${estiloDe(ex).chip}`}
                       >
                         <span className="block font-semibold">{horaDe(ex)}</span>
-                        <span className="block truncate">{ex.materia?.nombre}</span>
+                        <span className="block break-words leading-tight">{ex.materia?.nombre}</span>
                       </button>
                     ))}
                     {lista.length > 2 && <span className="block px-1 text-[11px] text-kairos-700">+{lista.length - 2} más</span>}

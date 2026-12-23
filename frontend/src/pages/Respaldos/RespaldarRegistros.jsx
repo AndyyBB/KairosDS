@@ -89,7 +89,7 @@ export default function RespaldarRegistros() {
             type="button"
             onClick={generar}
             disabled={generando}
-            className="bg-kairos-gradient text-white rounded-lg px-5 py-2 text-sm font-medium shadow-glow disabled:opacity-60"
+            className="bg-exito text-white rounded-lg px-5 py-2 text-sm font-medium disabled:opacity-60"
           >
             {generando ? 'Generando respaldo...' : 'Generar respaldo'}
           </button>

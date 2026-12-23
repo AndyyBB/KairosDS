@@ -124,8 +124,11 @@ export const MODULOS = [
     label: 'Reportes',
     seccion: 'Control y seguimiento',
     icon: ReporteIcon,
-    descripcion: 'Reporte completo del examen, asistencia, ausentismo, central de riesgos y registrados.',
+    descripcion: 'Monitoreo del examen en curso, reporte completo del examen, asistencia, ausentismo, central de riesgos y registrados.',
     items: [
+      // Observacion de la licenciada: el examen EN CURSO se ve en Monitoreo (directo, sin volver a
+      // elegirlo); "Reporte de examen" queda para un examen ya rendido.
+      { to: '/reportes/monitoreo', label: 'Monitoreo del examen en curso', permiso: 'control_ingreso.ver', roles: ['administrador', 'docente'] },
       // Prueba con la licenciada: reporte completo de un examen.
       { to: '/reportes/examen', label: 'Reporte de examen', roles: ['administrador', 'docente'] },
       { to: '/reportes/asistencia', label: 'Reporte de asistencia', roles: ['administrador', 'docente'], hu: 'HU-19' },

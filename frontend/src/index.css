@@ -42,6 +42,44 @@ a.bg-kairos-gradient:active {
   @apply translate-y-0 scale-[0.98] shadow-glow;
 }
 
+/* Observacion de la licenciada: VERDE para el paso normal del proceso (guardar, registrar,
+   iniciar, importar, habilitar...), ROJO para las acciones de riesgo (eliminar, expulsar,
+   deshabilitar, quitar...) y gris para cancelar o volver. */
+.bg-exito {
+  background-image: linear-gradient(135deg, #166534 0%, #16a34a 55%, #22c55e 100%);
+  color: #fff;
+}
+button.bg-exito,
+a.bg-exito {
+  box-shadow: 0 6px 16px -4px rgb(22 163 74 / 0.45), 0 2px 4px -1px rgb(20 83 45 / 0.12);
+  transition: box-shadow 0.2s, transform 0.2s, filter 0.2s;
+}
+button.bg-exito:not(:disabled):hover,
+a.bg-exito:hover {
+  box-shadow: 0 10px 24px -6px rgb(22 163 74 / 0.55), 0 3px 6px -2px rgb(20 83 45 / 0.14);
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+button.bg-exito:not(:disabled):active,
+a.bg-exito:active {
+  transform: scale(0.98);
+}
+
+/* Observacion de la licenciada: los botones de accion no deben requerir scroll. La barra de
+   botones de los formularios queda fija al pie de la pantalla mientras el formulario sigue. */
+.barra-acciones {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background-color: rgb(255 255 255 / 0.96);
+  backdrop-filter: blur(6px);
+  border-top: 1px solid #e5e7eb;
+}
+html.dark .barra-acciones {
+  background-color: rgb(17 29 32 / 0.96);
+  border-top-color: var(--oscuro-borde);
+}
+
 /* Botones secundarios (borde gris): fondo blanco y sombra suave, se mantienen neutros */
 button.border-gray-300 {
   @apply bg-white shadow-sm transition duration-200;
@@ -229,7 +267,7 @@ html.dark .text-amber-600 { color: #fbbf24; }
 html.dark .text-green-900, html.dark .text-green-800, html.dark .text-green-700 { color: #86efac; }
 
 /* Los textos sobre fondos de color fuerte (botones, insignias) se mantienen blancos. */
-html.dark .bg-kairos-gradient, html.dark .bg-red-600, html.dark .bg-red-700, html.dark .bg-amber-600,
+html.dark .bg-kairos-gradient, html.dark .bg-exito, html.dark .bg-red-600, html.dark .bg-red-700, html.dark .bg-amber-600,
 html.dark .bg-amber-700, html.dark .bg-green-500 { color: #fff; }
 
 /* Bordes */

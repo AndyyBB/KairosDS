@@ -5,10 +5,11 @@ import { primerError } from '../api/errores';
 // Piezas comunes de las pantallas del Sprint 3 (consultas, incidencias, reportes e historial).
 
 export const tarjeta = 'bg-white rounded-xl border border-kairos-100/70 shadow-md';
+// Observacion de la licenciada: el boton principal (paso normal del proceso) va en verde.
 export const btnPrincipal =
-  'bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow disabled:opacity-60 whitespace-nowrap';
+  'bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 disabled:opacity-60 whitespace-nowrap';
 export const btnSecundario =
-  'border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60 whitespace-nowrap';
+  'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60 whitespace-nowrap';
 
 export function etiquetaExamen(ex) {
   return [ex.asignatura, `${ex.fecha} ${ex.hora}`, ex.ambientes].filter(Boolean).join(' — ');
@@ -38,6 +39,7 @@ export function useExamenes(url, params) {
 
 // Campo "Examen" (lista desplegable).
 export function CampoExamen({ examenes, valor, onCambiar, error, cargando, opcionTodos, id = 'examen', vacio }) {
+  const elegido = valor ? examenes.find((ex) => String(ex.id) === String(valor)) : null;
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-gray-600 mb-1">Examen</label>
@@ -47,6 +49,13 @@ export function CampoExamen({ examenes, valor, onCambiar, error, cargando, opcio
           <option key={ex.id} value={String(ex.id)}>{etiquetaExamen(ex)}</option>
         ))}
       </select>
+      {/* Observacion de la licenciada: en el celular la lista corta el nombre del examen; debajo
+          se ve completo. */}
+      {elegido && (
+        <p className={`mt-1.5 break-words text-xs font-medium text-kairos-800 ${etiquetaExamen(elegido).length > 100 ? '' : 'sm:hidden'}`}>
+          {etiquetaExamen(elegido)}
+        </p>
+      )}
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
       {!cargando && !examenes.length && vacio && <p className="text-xs text-gray-500 mt-1">{vacio}</p>}
     </div>

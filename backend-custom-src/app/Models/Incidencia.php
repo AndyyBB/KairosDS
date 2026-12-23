@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\PrimeraMayuscula;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Incidencia extends Model
 {
@@ -53,5 +54,11 @@ class Incidencia extends Model
     public function ambienteDestino(): BelongsTo
     {
         return $this->belongsTo(Ambiente::class, 'ambiente_destino_id');
+    }
+
+    // Observacion de la licenciada: evidencias (fotos o PDF) de la incidencia.
+    public function evidencias(): HasMany
+    {
+        return $this->hasMany(EvidenciaIncidencia::class, 'incidencia_id')->orderBy('id');
     }
 }

@@ -107,7 +107,7 @@ export default function Home() {
         </div>
 
         <div className="relative flex justify-center lg:justify-end">
-          <div className="inicio-brillo pointer-events-none absolute left-1/2 top-1/2 h-[26rem] w-[26rem] -translate-x-1/2 -translate-y-1/2 rounded-full" aria-hidden="true" />
+          <div className="inicio-brillo pointer-events-none absolute left-1/2 top-1/2 h-[min(26rem,90vw)] w-[min(26rem,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-full" aria-hidden="true" />
           <img src={logo} alt="Kairos Digital Systems" className="logo-kairos relative w-full max-w-[260px] sm:max-w-[360px] select-none" draggable="false" />
         </div>
       </section>

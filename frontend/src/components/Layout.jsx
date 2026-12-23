@@ -222,7 +222,7 @@ export default function Layout() {
         <img src={icono} alt="" className="h-8 w-auto" />
         <div className="min-w-0">
           <p className="font-semibold text-gray-800 leading-tight">Kairos</p>
-          <p className="text-xs text-gray-400 leading-tight truncate">{pantallaActual}</p>
+          <p className="text-xs text-gray-400 leading-tight break-words">{pantallaActual}</p>
         </div>
       </header>
 
@@ -294,7 +294,7 @@ export default function Layout() {
                     <span className={claseIcono(estado)}>
                       <m.icon size={18} />
                     </span>
-                    {!compacto && <span className="truncate">{m.label}</span>}
+                    {!compacto && <span className="min-w-0 break-words leading-snug">{m.label}</span>}
                   </NavLink>
                 </Fragment>
               );
@@ -316,7 +316,7 @@ export default function Layout() {
                     <span className={claseIcono(estado)}>
                       <m.icon size={18} />
                     </span>
-                    {!compacto && <span className="truncate">{m.label}</span>}
+                    {!compacto && <span className="min-w-0 break-words leading-snug">{m.label}</span>}
                     {!compacto && <Chevron abierto={desplegado} />}
                   </button>
 
@@ -332,7 +332,7 @@ export default function Layout() {
                               <NavLink
                                 to={item.to}
                                 tabIndex={desplegado ? 0 : -1}
-                                className={`block truncate rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
+                                className={`block break-words leading-snug rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
                                   itemActivo ? 'bg-kairos-50 font-semibold text-kairos-800' : 'text-gray-500 hover:bg-gray-50 hover:text-kairos-700'
                                 }`}
                               >
@@ -384,8 +384,8 @@ export default function Layout() {
                   {iniciales(usuario?.nombre_completo)}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-gray-800">{usuario?.nombre_completo}</p>
-                  <p className="truncate text-xs text-gray-500">{capitalizar(usuario?.rol?.nombre)}</p>
+                  <p className="break-words text-sm font-semibold leading-snug text-gray-800">{usuario?.nombre_completo}</p>
+                  <p className="break-words text-xs text-gray-500">{capitalizar(usuario?.rol?.nombre)}</p>
                 </div>
               </div>
               <div className="mt-2 grid grid-cols-3 gap-1">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
 import { useAuth } from '../../api/AuthContext';
 import { primerError } from '../../api/errores';
@@ -115,6 +116,9 @@ export default function ControlIngreso() {
   const [examenes, setExamenes] = useState([]);
   const [cargandoExamenes, setCargandoExamenes] = useState(true);
   const [examenId, setExamenId] = useState('');
+  // Desde Monitoreo se llega con ?examen=ID: el examen queda elegido.
+  const [params] = useSearchParams();
+  const examenPedido = useRef(params.get('examen'));
   const [metodo, setMetodo] = useState('datos');
   // Varios estudiantes con el nombre buscado: se elige uno de la lista.
   const [candidatos, setCandidatos] = useState(null);
@@ -179,6 +183,14 @@ export default function ControlIngreso() {
           }
           return res.data;
         });
+        if (examenPedido.current) {
+          const pedido = examenPedido.current;
+          examenPedido.current = null;
+          if (res.data.some((ex) => String(ex.id) === pedido)) {
+            examenActual.current = pedido;
+            setExamenId(pedido);
+          }
+        }
         setErrorExamenes('');
       })
       .catch((err) => setErrorExamenes(primerError(err)))
@@ -695,7 +707,18 @@ export default function ControlIngreso() {
           {/* Examen elegido: tipo, hora, aula, estado y la ventana de ingreso */}
           {examenElegido && resumen && (
             <>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
+              {/* Observacion de la licenciada: en el celular la lista corta el nombre; aqui se
+                  ve completo. */}
+              <div className="mt-3 flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold text-gray-800">{examenElegido.asignatura}</p>
+                <Link
+                  to={`/reportes/monitoreo?examen=${examenId}`}
+                  className="shrink-0 text-xs font-semibold text-kairos-700 hover:underline"
+                >
+                  Ver monitoreo
+                </Link>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 {examenElegido.tipo && (
                   <span className="rounded-full bg-kairos-gradient px-3 py-1 font-semibold text-white">{examenElegido.tipo}</span>
                 )}
@@ -749,7 +772,7 @@ export default function ControlIngreso() {
                     role="tab"
                     aria-selected={activo}
                     onClick={() => cambiarMetodo(m.id)}
-                    className={`flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border-2 px-2 py-2.5 text-[13px] font-semibold transition sm:flex-row sm:gap-2 sm:px-3 sm:py-3 sm:text-sm ${
+                    className={`flex flex-col items-center justify-center gap-1 text-center leading-tight rounded-xl border-2 px-2 py-2.5 text-[13px] font-semibold transition sm:flex-row sm:gap-2 sm:px-3 sm:py-3 sm:text-sm ${
                       activo
                         ? 'border-transparent bg-kairos-gradient text-white shadow-glow'
                         : 'border-gray-300 bg-white text-gray-700 hover:border-kairos-300 hover:bg-kairos-50'
@@ -795,7 +818,7 @@ export default function ControlIngreso() {
                 <button
                   type="submit"
                   disabled={verificando || buscandoNombre}
-                  className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-6 py-2.5 shadow-glow disabled:opacity-60"
+                  className="bg-exito text-white text-sm font-medium rounded-lg px-6 py-2.5 disabled:opacity-60"
                 >
                   {verificando || buscandoNombre ? 'Buscando...' : metodo === 'qr' ? 'Escanear QR' : 'Verificar'}
                 </button>
@@ -826,7 +849,7 @@ export default function ControlIngreso() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold leading-snug text-gray-800">{est.nombre}</span>
-                        <span className="block truncate text-xs text-gray-500">
+                        <span className="block break-words text-xs text-gray-500">
                           {est.codigo}, CI {est.documento || 'no registrado'}
                           {est.carrera ? `, ${est.carrera}` : ''}
                         </span>
@@ -1015,7 +1038,7 @@ export default function ControlIngreso() {
                     onClick={registrarIngreso}
                     disabled={!botonActivo}
                     className={`text-sm font-medium rounded-lg px-6 py-2.5 ${
-                      !botonActivo ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-kairos-gradient text-white shadow-glow'
+                      !botonActivo ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-exito text-white'
                     }`}
                   >
                     {registrando

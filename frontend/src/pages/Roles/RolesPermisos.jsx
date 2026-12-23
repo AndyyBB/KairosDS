@@ -255,18 +255,19 @@ export default function RolesPermisos() {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5">
-          <div className="text-sm text-gray-500 space-y-0.5">
-            <p>Cada casilla habilita la opción del menú indicada debajo; si no se marca, la opción no aparece en el menú del rol.</p>
-            <p>Al marcar Registrar, Editar o Eliminar, el rol también puede ver la lista del módulo.</p>
-            <p>Los cambios se aplican en el siguiente inicio de sesión.</p>
-          </div>
+        <div className="text-sm text-gray-500 space-y-0.5 mt-5">
+          <p>Cada casilla habilita la opción del menú indicada debajo; si no se marca, la opción no aparece en el menú del rol.</p>
+          <p>Al marcar Registrar, Editar o Eliminar, el rol también puede ver la lista del módulo.</p>
+          <p>Los cambios se aplican en el siguiente inicio de sesión.</p>
+        </div>
+        {/* Observacion de la licenciada: Guardar queda a la vista sin hacer scroll. */}
+        <div className="barra-acciones -mx-5 -mb-5 mt-4 flex justify-end rounded-b-xl px-5 py-3">
           <div className="flex gap-3">
             <button
               type="button"
               onClick={guardar}
               disabled={bloqueado || guardando || !edicion}
-              className="bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow disabled:opacity-50"
+              className="bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 disabled:opacity-50"
             >
               Guardar
             </button>

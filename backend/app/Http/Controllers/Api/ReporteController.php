@@ -115,6 +115,49 @@ class ReporteController extends Controller
     // riesgos (riesgo alto y medio, con o sin incidencia).
     public function examenCompleto(Request $request, Examen $examen)
     {
+        Historial::registrar('Generar reporte', 'Reportes', 'Reporte de examen de '.Historial::examen($examen));
+
+        return response()->json($this->datosExamenCompleto($request, $examen));
+    }
+
+    // ---------------- Monitoreo del examen en curso ----------------
+    // Observacion de la licenciada: hay que diferenciar el reporte de un examen (ya rendido) del
+    // reporte del examen EN CURSO (monitoreo): este se abre directo con los examenes de hoy, sin
+    // volver a elegirlo desde Examenes, y se actualiza solo mientras dura el examen.
+
+    // Examenes de hoy que el usuario controla: primero los que estan en curso.
+    public function monitoreoExamenes(Request $request)
+    {
+        $hoy = Carbon::now('America/La_Paz')->toDateString();
+        $control = app(ControlIngresoController::class);
+
+        return Examen::with(['materia', 'ambiente', 'ambientes'])
+            ->controlablesPor($request->user())
+            ->whereDate('fecha', $hoy)
+            ->where('estado', '!=', 'cancelado')
+            ->orderBy('hora_inicio')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Examen $e) => $control->resumenParaMonitoreo($e))
+            // En curso (iniciados y sin terminar), luego por iniciar y al final los terminados.
+            ->sortBy(fn ($e) => [$e['terminado'] ? 2 : ($e['iniciado'] ? 0 : 1), $e['hora']])
+            ->values();
+    }
+
+    // Datos en vivo del examen (no se guarda en el historial: se consulta cada pocos segundos).
+    public function monitoreo(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        $datos = $this->datosExamenCompleto($request, $examen);
+        $datos['ventana'] = app(ControlIngresoController::class)->ventanaDe($examen);
+
+        return response()->json($datos);
+    }
+
+    private function datosExamenCompleto(Request $request, Examen $examen): array
+    {
         $examen->loadMissing(['materia', 'ambiente', 'ambientes', 'creador', 'iniciadoPor']);
 
         $habilitaciones = Habilitacion::with(['estudiante.carreras', 'estudiante.carrera'])
@@ -164,7 +207,7 @@ class ReporteController extends Controller
             ]);
 
         // Central de riesgos del examen.
-        $intentos = IntentoIngreso::with(['estudiante', 'usuario', 'incidencia.tipoIncidencia', 'incidencia.usuario'])
+        $intentos = IntentoIngreso::with(['estudiante', 'usuario', 'incidencia' => fn ($q) => $q->withCount('evidencias'), 'incidencia.tipoIncidencia', 'incidencia.usuario'])
             ->where('examen_id', $examen->id)
             ->orderBy('fecha_hora')
             ->orderBy('id')
@@ -187,18 +230,20 @@ class ReporteController extends Controller
                     'descripcion' => $inc ? (string) Riesgo::limpiarDescripcion($inc->descripcion) : '',
                     'verificado_por' => $i->usuario?->nombre_completo,
                     'con_incidencia' => (bool) $inc,
+                    // Observacion de la licenciada: evidencias (fotos o PDF) de la incidencia.
+                    'incidencia_id' => $inc?->id,
+                    'evidencias' => (int) ($inc->evidencias_count ?? 0),
                 ];
             });
 
         $habilitados = $habilitaciones->count();
         $tardios = $asistentes->filter(fn ($f) => $f['minutos_tarde'] > 0)->count();
         $inicio = Carbon::parse($examen->fecha->format('Y-m-d').' '.substr((string) $examen->hora_inicio, 0, 5), 'America/La_Paz');
-        $fin = $inicio->copy()->addMinutes((int) $examen->duracion_min);
+        // El tiempo efectivo corre desde "Iniciar examen".
+        $fin = $examen->finEfectivo();
         $iniciado = $examen->iniciado_en ? Carbon::parse($examen->iniciado_en)->setTimezone('America/La_Paz') : null;
 
-        Historial::registrar('Generar reporte', 'Reportes', 'Reporte de examen de '.Historial::examen($examen));
-
-        return response()->json([
+        return [
             'examen' => Formato::examen($examen) + [
                 'tipo' => $examen->tipo_nombre,
                 'docente' => $examen->creador?->nombre_completo,
@@ -231,7 +276,7 @@ class ReporteController extends Controller
             'ausentes' => $ausentes,
             'intentos' => $intentos,
             'generado' => Formato::generado($request->user()),
-        ]);
+        ];
     }
 
     // HU-20

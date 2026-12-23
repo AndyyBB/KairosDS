@@ -252,7 +252,7 @@ export default function EstudianteForm({ modo = 'registrar' }) {
             <CodigoQR valor={registrado.codigo_universitario} tamano={64} />
           </button>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-800 truncate">{registrado.nombre_completo}</p>
+            <p className="text-sm font-medium text-gray-800 break-words">{registrado.nombre_completo}</p>
             <p className="text-xs text-gray-500">Código QR para el Control de ingreso ({registrado.codigo_universitario})</p>
             <button type="button" onClick={() => setVerQr(true)} className="mt-1 text-sm font-medium text-kairos-600 hover:underline">
               Ver, descargar o imprimir

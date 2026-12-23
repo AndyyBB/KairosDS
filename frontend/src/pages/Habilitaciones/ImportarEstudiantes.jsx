@@ -338,7 +338,7 @@ function ArchivoLeido({ archivo, hojas, config, carreraNombre, omitidas, total, 
           <ExcelIcon size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-gray-800">{archivo.name}</p>
+          <p className="break-all text-sm font-semibold text-gray-800">{archivo.name}</p>
           <p className="text-xs text-gray-500">
             {total} estudiante{total === 1 ? '' : 's'}
             {omitidas.length > 0 && `, ${omitidas.length} fila${omitidas.length === 1 ? '' : 's'} omitida${omitidas.length === 1 ? '' : 's'} (títulos o totales)`}
@@ -691,7 +691,7 @@ function PanelImportar({ examenId, examen, onNoProgramado, onPlantilla }) {
                   type="button"
                   onClick={importar}
                   disabled={!puedeImportar}
-                  className="inline-flex items-center gap-2 bg-kairos-gradient text-white text-sm font-medium rounded-lg px-5 py-2 shadow-glow transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+                  className="inline-flex items-center gap-2 bg-exito text-white text-sm font-medium rounded-lg px-5 py-2 transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
                 >
                   <CheckIcon size={16} />
                   {aImportar > 0 ? `Importar ${aImportar} estudiante${aImportar === 1 ? '' : 's'}` : 'Importar'}

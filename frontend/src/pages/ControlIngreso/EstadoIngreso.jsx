@@ -7,8 +7,8 @@ import { primerError } from '../../api/errores';
 //   tanto todos entran a tiempo; despues, los que llegan entran como tardios (con incidencia).
 // - Ya no hay "Cerrar ingreso": la puerta la cierra el docente; los que no entraron quedan
 //   como ausentes.
-// - El reloj muestra cuanto falta para que termine el examen, que termina a la hora
-//   programada (inicio programado + duracion) aunque se haya iniciado despues.
+// - Observacion de la licenciada: el tiempo efectivo del examen corre recien desde que se toca
+//   "Iniciar examen". El reloj muestra cuanto falta para que termine (inicio real + duracion).
 // - Poco texto: estado, contador, reloj y botones de accion.
 // - "Iniciar examen" aparece recien a la hora programada.
 
@@ -56,8 +56,8 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
 
   const iniciado = Boolean(ventana.iniciado);
   const restante = ventana.fin_iso ? (Date.parse(ventana.fin_iso) - ahora) / 1000 : null;
-  // Prueba con la licenciada: el examen termina a la hora programada + duracion (se haya
-  // iniciado o no). Terminado, ya no se registran ingresos ni se cambia su estado.
+  // El examen termina a la hora de inicio real + duracion (sin iniciar, a la hora programada +
+  // duracion). Terminado, ya no se registran ingresos ni se cambia su estado.
   const terminado = Boolean(ventana.terminado) || (restante !== null && restante <= 0);
   // Prueba con la licenciada: "Iniciar examen" aparece recien a la hora programada.
   const inicioProgramado = ventana.inicio_iso ? Date.parse(ventana.inicio_iso) : null;
@@ -79,6 +79,8 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
     detalle = 'Ingresaron todos los habilitados.';
   } else if (!iniciado && !esHora) {
     detalle = `El examen empieza a las ${ventana.inicio}${minutosParaInicio <= 180 ? ` (en ${minutosParaInicio} min)` : ''}.`;
+  } else if (!iniciado) {
+    detalle = `Los ${ventana.duracion_examen} min del examen corren desde que toques Iniciar examen.`;
   } else if (iniciado) {
     tono = 'curso';
     titulo = 'Examen en curso';
@@ -150,7 +152,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
               type="button"
               disabled={Boolean(trabajando)}
               onClick={() => llamar(() => api.post(`/control-ingreso/examenes/${examenId}/iniciar`), 'iniciar')}
-              className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-kairos-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-glow disabled:opacity-60"
+              className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-exito px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M7 4.5v15l13-7.5z" />
@@ -245,7 +247,7 @@ function VentanaFaltantes({ examenId, ventana, onSalir }) {
             <div className="max-h-64 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2">
               {lista.map((e) => (
                 <div key={e.codigo} className="flex justify-between gap-3 py-1 text-[13px]">
-                  <span className="truncate">{e.nombre}</span>
+                  <span className="min-w-0 break-words">{e.nombre}</span>
                   <span className="shrink-0 text-gray-500">{e.codigo}</span>
                 </div>
               ))}

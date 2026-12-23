@@ -9,6 +9,8 @@ const TECNICO = /SQLSTATE|Exception|Stack trace|\.php|select \*|insert into|upda
 export function primerError(err, respaldo = 'Ocurrió un error. Intente nuevamente.') {
   const estado = err?.response?.status;
   const data = err?.response?.data;
+  // Evidencias muy pesadas para el servidor (limite del tamano del pedido).
+  if (estado === 413) return 'Los archivos adjuntos pesan demasiado para el servidor. Adjunta menos archivos o una foto en lugar del PDF.';
   if (data?.errors) {
     const primero = Object.values(data.errors).flat()[0];
     if (primero && !TECNICO.test(primero)) return primero;

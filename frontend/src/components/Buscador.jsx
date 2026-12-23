@@ -70,7 +70,7 @@ function CampoMultiple({ campo, valor, onCambiar }) {
               checked={elegidos.includes(String(o.value))}
               onChange={() => alternar(String(o.value))}
             />
-            <span className="truncate">{o.label}</span>
+            <span className="min-w-0 break-words">{o.label}</span>
           </label>
         ))}
         {!(campo.opciones ?? []).length && <p className="px-1 py-1 text-xs text-gray-400">Sin opciones</p>}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/client';
+import { CampoEvidencias, paraEnviar } from '../../components/Evidencias';
 import { primerError } from '../../api/errores';
 import Encabezado from '../../components/Encabezado';
 import Aviso from '../../components/Aviso';
@@ -21,6 +22,7 @@ export default function RegistrarSituacion() {
   const [estudiante, setEstudiante] = useState(null); // { estudiante, ingreso }
   const [ambienteId, setAmbienteId] = useState('');
   const [descripcion, setDescripcion] = useState('');
+  const [evidencias, setEvidencias] = useState([]);
   const [errores, setErrores] = useState({});
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
@@ -83,6 +85,7 @@ export default function RegistrarSituacion() {
         estudiante_id: estudiante?.estudiante.id ?? null,
         ambiente_destino_id: cambioAmbiente ? Number(ambienteId) : null,
         descripcion: descripcion.trim(),
+        ...(evidencias.length ? { evidencias: paraEnviar(evidencias) } : {}),
       });
       setMensaje(data.message);
       setTipoId('');
@@ -90,6 +93,7 @@ export default function RegistrarSituacion() {
       setEstudiante(null);
       setAmbienteId('');
       setDescripcion('');
+      setEvidencias([]);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(primerError(err, 'No se pudo registrar la situación excepcional.'));
@@ -222,7 +226,11 @@ export default function RegistrarSituacion() {
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-2">
+        {/* Observacion de la licenciada: evidencia (foto o PDF) distinta de la descripcion. */}
+        <CampoEvidencias valor={evidencias} onCambiar={setEvidencias} id="evidencias-situacion" />
+
+        {/* Botones siempre a la vista (sin hacer scroll). */}
+        <div className="barra-acciones -mx-6 !-mb-6 flex justify-end gap-3 rounded-b-xl px-6 py-3">
           <button type="button" onClick={() => navigate('/')} className={btnSecundario}>
             Cancelar
           </button>

@@ -18,6 +18,7 @@ use App\Models\InscripcionExamen;
 use App\Models\IntentoIngreso;
 use App\Models\MetodoVerificacion;
 use App\Support\Historial;
+use App\Support\Evidencias;
 use App\Support\Riesgo;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -76,12 +77,12 @@ class ControlIngresoController extends Controller
             ->controlablesPor($request->user())
             ->whereDate('fecha', $ahora->toDateString())
             ->where('estado', '!=', 'cancelado')
-            // Prueba con la licenciada: los examenes que ya terminaron (hora programada +
-            // duracion) no aparecen en Control de ingreso.
-            ->whereRaw('(fecha + hora_inicio + make_interval(mins => COALESCE(duracion_min, 0))) > ?::timestamp', [$ahora->format('Y-m-d H:i:s')])
             ->orderBy('hora_inicio')
             ->orderBy('id')
             ->get()
+            // Prueba con la licenciada: los examenes que ya terminaron no aparecen en Control de
+            // ingreso. Terminan a la hora de inicio real + duracion (o programada si no se inicio).
+            ->filter(fn (Examen $e) => $e->finEfectivo()->greaterThan($ahora))
             ->map(fn (Examen $e) => $this->resumenExamen($e))
             ->values();
     }
@@ -557,17 +558,24 @@ class ControlIngresoController extends Controller
         if (Incidencia::where('intento_id', $intento->id)->exists()) {
             return response()->json(['message' => 'Este intento ya tiene una incidencia registrada.'], 409);
         }
+        // Observacion de la licenciada: evidencias (fotos o PDF) de la incidencia.
+        $evidencias = Evidencias::leer($request);
 
-        $incidencia = Incidencia::create([
-            'examen_id' => $intento->examen_id,
-            'estudiante_id' => $intento->estudiante_id,
-            'tipo_incidencia_id' => $data['tipo_incidencia_id'],
-            // Presentacion final: se guarda solo la descripcion escrita (sin "(Intento: ...)").
-            'descripcion' => trim($data['descripcion']),
-            'fecha_hora' => Carbon::now(),
-            'usuario_id' => $request->user()->id,
-            'intento_id' => $intento->id,
-        ]);
+        $incidencia = DB::transaction(function () use ($intento, $data, $request, $evidencias) {
+            $incidencia = Incidencia::create([
+                'examen_id' => $intento->examen_id,
+                'estudiante_id' => $intento->estudiante_id,
+                'tipo_incidencia_id' => $data['tipo_incidencia_id'],
+                // Presentacion final: se guarda solo la descripcion escrita (sin "(Intento: ...)").
+                'descripcion' => trim($data['descripcion']),
+                'fecha_hora' => Carbon::now(),
+                'usuario_id' => $request->user()->id,
+                'intento_id' => $intento->id,
+            ]);
+            Evidencias::guardar($incidencia, $evidencias, $request->user()->id);
+
+            return $incidencia;
+        });
 
         $hora = $this->hora($incidencia->fecha_hora);
 
@@ -612,6 +620,7 @@ class ControlIngresoController extends Controller
                 'tipo' => self::TIPOS_RIESGO[$i->incidencia->tipoIncidencia?->codigo] ?? $i->incidencia->tipoIncidencia?->descripcion,
                 'hora' => $this->hora($i->incidencia->fecha_hora),
                 'descripcion' => Riesgo::limpiarDescripcion($i->incidencia->descripcion),
+                'evidencias' => Evidencias::datos($i->incidencia),
             ] : null,
         ];
     }
@@ -1026,7 +1035,7 @@ class ControlIngresoController extends Controller
         $ventana = $this->ventana($examen->fresh(['materia', 'cerradoPor', 'iniciadoPor']));
 
         return response()->json([
-            'message' => "Examen iniciado a las {$ventana['inicio_real']}. Los que lleguen desde ahora entran como tardíos.",
+            'message' => "Examen iniciado a las {$ventana['inicio_real']}, termina a las {$ventana['fin']}. Los que lleguen desde ahora entran como tardíos.",
             'ventana' => $ventana,
         ]);
     }
@@ -1133,10 +1142,11 @@ class ControlIngresoController extends Controller
         return $examen->iniciado_en ? Carbon::parse($examen->iniciado_en)->setTimezone(self::TZ) : null;
     }
 
-    // Hora en que termina el examen: inicio PROGRAMADO + duracion (aunque se haya iniciado tarde).
+    // Hora en que termina el examen. Observacion de la licenciada: el tiempo efectivo corre desde
+    // "Iniciar examen" (inicio real + duracion); sin iniciar, inicio programado + duracion.
     private function finExamen(Examen $examen): Carbon
     {
-        return $this->inicioExamen($examen)->addMinutes((int) $examen->duracion_min);
+        return $examen->finEfectivo();
     }
 
     // Terminado el examen ya no se registran ingresos ni se cambia su estado.
@@ -1172,6 +1182,26 @@ class ControlIngresoController extends Controller
         return $fechaHora ? Carbon::parse($fechaHora)->setTimezone(self::TZ)->toIso8601String() : null;
     }
 
+    // Monitoreo del examen en curso (Reportes): mismo estado que ve Control de ingreso.
+    public function ventanaDe(Examen $examen): array
+    {
+        return $this->ventana($examen);
+    }
+
+    // Monitoreo: examenes de hoy que el usuario controla, con su estado (sin los cancelados).
+    public function resumenParaMonitoreo(Examen $examen): array
+    {
+        $v = $this->ventana($examen);
+
+        return $this->resumenExamen($examen) + [
+            'iniciado' => $v['iniciado'],
+            'terminado' => $v['terminado'],
+            'fin' => $v['fin'],
+            'ingresados' => $v['ingresados'],
+            'habilitados' => $v['habilitados'],
+        ];
+    }
+
     // Estado del ingreso al examen: abierto, completo (ingresaron todos los habilitados; se
     // calcula, asi que si se habilita a alguien mas vuelve a quedar abierto) o cerrado a mano.
     // Incluye el lapso de ingreso: desde el primer ingreso hasta el cierre.
@@ -1193,7 +1223,7 @@ class ControlIngresoController extends Controller
         $fin = $manual ? $examen->ingreso_cerrado_en : ($completo ? $d->ultimo : null);
         $inicio = $this->inicioExamen($examen);
         $inicioReal = $this->inicioReal($examen);
-        // El examen termina a la hora programada (inicio programado + duracion).
+        // El examen termina a la hora de inicio real + duracion (programada si no se inicio).
         $finExamen = $this->finExamen($examen);
         $duracion = $d->primero && $fin
             ? max(0, (int) round((Carbon::parse($fin)->getTimestamp() - Carbon::parse($d->primero)->getTimestamp()) / 60))
@@ -1205,7 +1235,7 @@ class ControlIngresoController extends Controller
             'inicio' => $inicio->format('H:i'),
             'inicio_iso' => $inicio->toIso8601String(),
             'ahora_iso' => Carbon::now(self::TZ)->toIso8601String(),
-            // "Iniciar examen": inicio real, quien lo inicio y fin del examen (programado).
+            // "Iniciar examen": inicio real, quien lo inicio y fin del examen (inicio real + duracion).
             'iniciado' => (bool) $inicioReal,
             'inicio_real' => $inicioReal?->format('H:i'),
             'inicio_real_iso' => $inicioReal?->toIso8601String(),

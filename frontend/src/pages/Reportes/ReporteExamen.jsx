@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import { CampoExamen, etiquetaExamen, useExamenes } from '../../components/Sprint3';
@@ -8,7 +9,7 @@ import MarcoReporte from './MarcoReporte';
 // asistentes (a tiempo / tardios), ausentes y central de riesgos (riesgo alto y medio, con o
 // sin incidencia). En pantalla las tablas se ven por pestanas; el PDF y el Excel las traen todas.
 
-function Cifra({ titulo, valor, detalle, tono = 'text-gray-800' }) {
+export function Cifra({ titulo, valor, detalle, tono = 'text-gray-800' }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
       <p className="text-xs font-medium text-gray-500">{titulo}</p>
@@ -19,7 +20,7 @@ function Cifra({ titulo, valor, detalle, tono = 'text-gray-800' }) {
 }
 
 // Barra con la proporcion de a tiempo, tardios y ausentes sobre los habilitados.
-function BarraAsistencia({ r }) {
+export function BarraAsistencia({ r }) {
   const total = r.habilitados || 1;
   const partes = [
     { id: 'a', etiqueta: 'A tiempo', valor: r.a_tiempo, color: 'bg-kairos-500' },
@@ -48,13 +49,28 @@ const pill = (texto, clase) => <span className={`inline-block whitespace-nowrap 
 export default function ReporteExamen() {
   const { examenes, cargando } = useExamenes('/reportes/examenes');
   const [examenId, setExamenId] = useState('');
+  const examenIdActual = examenId;
   const [errorExamen, setErrorExamen] = useState('');
   const [error, setError] = useState('');
   const [generando, setGenerando] = useState(false);
   const [reporte, setReporte] = useState(null);
+  // Desde Monitoreo se llega con ?examen=ID: el reporte se genera solo.
+  const [params] = useSearchParams();
+  const pedido = useRef(params.get('examen'));
+  useEffect(() => {
+    if (!pedido.current || cargando) return;
+    const id = pedido.current;
+    pedido.current = null;
+    if (examenes.some((e) => String(e.id) === id)) {
+      setExamenId(id);
+      generar(id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargando, examenes]);
 
-  async function generar() {
+  async function generar(idElegido) {
     setError('');
+    const examenId = typeof idElegido === 'string' ? idElegido : examenIdActual;
     if (!examenId) {
       setErrorExamen('Seleccione un examen.');
       return;
@@ -165,12 +181,18 @@ export default function ReporteExamen() {
               {
                 titulo: 'Incidencia',
                 campo: 'incidencia',
-                valor: (f) => (f.descripcion ? `${f.incidencia} — ${f.descripcion}` : f.incidencia),
+                valor: (f) =>
+                  `${f.descripcion ? `${f.incidencia}: ${f.descripcion}` : f.incidencia}${f.evidencias ? ` (${f.evidencias} ${f.evidencias === 1 ? 'evidencia' : 'evidencias'})` : ''}`,
                 celda: (f) =>
                   f.con_incidencia ? (
                     <span className="text-green-700">
                       <b>{f.incidencia}</b>
                       {f.descripcion && <span className="block text-xs text-gray-600">{f.descripcion}</span>}
+                      {f.evidencias > 0 && (
+                        <span className="block text-xs text-kairos-700">
+                          {f.evidencias} {f.evidencias === 1 ? 'evidencia' : 'evidencias'}
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span className="text-gray-400">Sin incidencia</span>

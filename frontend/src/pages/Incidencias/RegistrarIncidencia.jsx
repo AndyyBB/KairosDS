@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import Encabezado from '../../components/Encabezado';
@@ -15,7 +16,9 @@ const POR_PAGINA = 10;
 // examen, se ven sus intentos de ingreso indebido y se registra la incidencia de cada uno.
 export default function RegistrarIncidencia() {
   const { examenes, cargando } = useExamenes('/consultas/examenes', { alcance: 'todos' });
-  const [examenId, setExamenId] = useState('');
+  // Desde Monitoreo se llega con ?examen=ID.
+  const [params] = useSearchParams();
+  const [examenId, setExamenId] = useState(params.get('examen') ?? '');
   const [intentos, setIntentos] = useState([]);
   const [tipos, setTipos] = useState([]);
   const [cargandoIntentos, setCargandoIntentos] = useState(false);

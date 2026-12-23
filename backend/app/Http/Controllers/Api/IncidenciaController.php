@@ -11,7 +11,9 @@ use App\Models\Incidencia;
 use App\Models\Ingreso;
 use App\Models\IntentoIngreso;
 use App\Models\TipoIncidencia;
+use App\Models\EvidenciaIncidencia;
 use App\Support\BuscarEstudiante;
+use App\Support\Evidencias;
 use App\Support\Formato;
 use App\Support\Historial;
 use App\Support\Riesgo;
@@ -110,7 +112,10 @@ class IncidenciaController extends Controller
             ], 409);
         }
 
-        $expulsion = DB::transaction(function () use ($ingreso, $data, $request) {
+        // Observacion de la licenciada: evidencias (fotos o PDF) de la expulsion.
+        $evidencias = Evidencias::leer($request);
+
+        $expulsion = DB::transaction(function () use ($ingreso, $data, $request, $evidencias) {
             $expulsion = Expulsion::create([
                 'ingreso_id' => $ingreso->id,
                 'motivo' => trim($data['motivo']),
@@ -122,7 +127,7 @@ class IncidenciaController extends Controller
             // del examen, con su incidencia.
             $estudiante = $ingreso->habilitacion?->estudiante;
             $tipo = TipoIncidencia::firstOrCreate(['codigo' => 'EXPULSION'], ['descripcion' => 'Expulsión del examen']);
-            $this->registrarEnCentral(
+            $incidencia = $this->registrarEnCentral(
                 (int) $data['examen_id'],
                 $estudiante?->id,
                 (string) $estudiante?->codigo_universitario,
@@ -131,6 +136,7 @@ class IncidenciaController extends Controller
                 trim($data['motivo']),
                 $request->user()->id
             );
+            Evidencias::guardar($incidencia, $evidencias, $request->user()->id);
 
             return $expulsion;
         });
@@ -141,7 +147,7 @@ class IncidenciaController extends Controller
     }
 
     // Registra en la central de riesgos del examen un intento con su incidencia.
-    private function registrarEnCentral(int $examenId, ?int $estudianteId, string $codigo, string $motivo, int $tipoId, string $descripcion, int $usuarioId): void
+    private function registrarEnCentral(int $examenId, ?int $estudianteId, string $codigo, string $motivo, int $tipoId, string $descripcion, int $usuarioId): Incidencia
     {
         $ahora = now();
         $intento = IntentoIngreso::create([
@@ -152,7 +158,7 @@ class IncidenciaController extends Controller
             'fecha_hora' => $ahora,
             'usuario_id' => $usuarioId,
         ]);
-        Incidencia::create([
+        return Incidencia::create([
             'examen_id' => $examenId,
             'estudiante_id' => $estudianteId,
             'tipo_incidencia_id' => $tipoId,
@@ -243,7 +249,10 @@ class IncidenciaController extends Controller
             }
         }
 
-        $incidencia = DB::transaction(function () use ($data, $cambioAmbiente, $ingreso, $request) {
+        // Observacion de la licenciada: evidencias (fotos o PDF) de la situacion.
+        $evidencias = Evidencias::leer($request);
+
+        $incidencia = DB::transaction(function () use ($data, $cambioAmbiente, $ingreso, $request, $evidencias) {
             $incidencia = Incidencia::create([
                 'examen_id' => $data['examen_id'],
                 'estudiante_id' => $data['estudiante_id'] ?? null,
@@ -253,6 +262,7 @@ class IncidenciaController extends Controller
                 'fecha_hora' => now(),
                 'usuario_id' => $request->user()->id,
             ]);
+            Evidencias::guardar($incidencia, $evidencias, $request->user()->id);
 
             // Presentacion final: la situacion excepcional de un estudiante queda automaticamente
             // en la central de riesgos del examen (vinculada a esta misma incidencia).
@@ -285,5 +295,48 @@ class IncidenciaController extends Controller
         return response()->json([
             'message' => 'Situación excepcional registrada con éxito a las '.Formato::hora($incidencia->fecha_hora).'.',
         ], 201);
+    }
+
+    // ---------------- Evidencias ----------------
+
+    // Observacion de la licenciada: agrega evidencias (fotos o PDF) a una incidencia ya
+    // registrada (por ejemplo, las que el sistema registra solo: ingreso tardio).
+    public function agregarEvidencias(Request $request, Incidencia $incidencia)
+    {
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, Examen::find($incidencia->examen_id))) {
+            return $sinPermiso;
+        }
+        $ya = EvidenciaIncidencia::where('incidencia_id', $incidencia->id)->count();
+        $archivos = Evidencias::leer($request, $ya);
+        if (! $archivos) {
+            return response()->json(['message' => 'Seleccione una foto o un PDF como evidencia.'], 422);
+        }
+        Evidencias::guardar($incidencia, $archivos, $request->user()->id);
+        Historial::registrar('Agregar evidencia', 'Incidencias',
+            'Agregó '.count($archivos).' evidencia(s) a una incidencia del examen '.Historial::examen(Examen::find($incidencia->examen_id)).'.');
+
+        return response()->json([
+            'message' => count($archivos) === 1 ? 'Evidencia agregada.' : count($archivos).' evidencias agregadas.',
+            'evidencias' => Evidencias::datos($incidencia),
+        ], 201);
+    }
+
+    // Archivo de la evidencia (se abre en el navegador).
+    public function verEvidencia(Request $request, EvidenciaIncidencia $evidencia)
+    {
+        $incidencia = $evidencia->incidencia;
+        if ($sinPermiso = ControlIngresoController::sinPermisoControl($request, $incidencia ? Examen::find($incidencia->examen_id) : null)) {
+            return $sinPermiso;
+        }
+        $binario = base64_decode((string) $evidencia->contenido);
+        $nombre = preg_replace('/[^\w\-. ]+/u', '_', $evidencia->nombre) ?: 'evidencia';
+
+        return response($binario, 200, [
+            'Content-Type' => $evidencia->tipo_mime,
+            'Content-Length' => (string) strlen($binario),
+            'Content-Disposition' => 'inline; filename="'.$nombre.'"',
+            'Cache-Control' => 'private, max-age=600',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

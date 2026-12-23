@@ -71,7 +71,8 @@ class Examen extends Model
 
             $tz = 'America/La_Paz';
             $inicio = Carbon::parse($this->fecha->format('Y-m-d').' '.substr($this->hora_inicio, 0, 5), $tz);
-            $fin = $inicio->copy()->addMinutes((int) $this->duracion_min);
+            // Observacion de la licenciada: el tiempo efectivo corre desde "Iniciar examen".
+            $fin = $this->finEfectivo();
             $ahora = Carbon::now($tz);
 
             if ($ahora->lt($inicio)) {
@@ -80,6 +81,19 @@ class Examen extends Model
 
             return $ahora->lt($fin) ? 'en curso' : 'finalizado';
         });
+    }
+
+    // Observacion de la licenciada: el tiempo efectivo del examen corre recien desde que se toca
+    // "Iniciar examen". Iniciado, termina a la hora de inicio real + duracion; sin iniciar, a la
+    // hora programada + duracion.
+    public function finEfectivo(): Carbon
+    {
+        $tz = 'America/La_Paz';
+        $inicio = $this->iniciado_en
+            ? Carbon::parse($this->iniciado_en)->setTimezone($tz)
+            : Carbon::parse($this->fecha->format('Y-m-d').' '.substr((string) $this->hora_inicio, 0, 5), $tz);
+
+        return $inicio->copy()->addMinutes((int) $this->duracion_min);
     }
 
     // Nombre del tipo de examen ("Segundo parcial"); vacio si el examen no tiene tipo.
