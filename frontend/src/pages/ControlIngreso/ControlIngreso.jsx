@@ -727,8 +727,11 @@ export default function ControlIngreso() {
                 )}
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.hora}</span>
                 <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">{examenElegido.ambiente}</span>
+                {/* Terminado (por su duracion o con "Terminar examen"), el estado cambia en el momento. */}
                 {examenElegido.estado && (
-                  <span className="rounded-full bg-kairos-50 px-3 py-1 font-medium text-kairos-700 capitalize">{examenElegido.estado}</span>
+                  <span className="rounded-full bg-kairos-50 px-3 py-1 font-medium text-kairos-700 capitalize">
+                    {resumen.ventana?.terminado ? 'finalizado' : examenElegido.estado}
+                  </span>
                 )}
               </div>
               <EstadoIngreso

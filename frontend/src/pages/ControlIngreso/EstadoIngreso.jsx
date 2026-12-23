@@ -50,7 +50,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
   const ahora = useAhora(ventana);
   const [trabajando, setTrabajando] = useState('');
   const [confirmarDeshacer, setConfirmarDeshacer] = useState(false);
-  // "Terminar examen" y "Se termino por error": cada uno con su confirmacion.
+  // "Terminar examen" con su confirmacion. Una vez terminado no se reanuda.
   const [confirmar, setConfirmar] = useState('');
   const [verFaltantes, setVerFaltantes] = useState(false);
 
@@ -166,7 +166,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
           )}
 
           {/* Acciones: botones pequenos, separados y con aire. */}
-          {(ventana.faltan > 0 || !terminado || ventana.puede_reanudar) && !confirmar && !confirmarDeshacer && (
+          {(ventana.faltan > 0 || !terminado) && !confirmar && !confirmarDeshacer && (
           <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-black/5 pt-3">
             {ventana.faltan > 0 && (
               <button type="button" onClick={() => setVerFaltantes(true)} className={`${accion} border-kairos-200 text-kairos-700 hover:bg-kairos-50`}>
@@ -192,15 +192,6 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
                 Terminar examen
               </button>
             )}
-            {terminado && ventana.puede_reanudar && (
-              <button
-                type="button"
-                onClick={() => setConfirmar('reanudar')}
-                className={`${accion} border-gray-300 text-gray-600 hover:bg-gray-50 sm:ml-auto`}
-              >
-                Se terminó por error
-              </button>
-            )}
           </div>
           )}
 
@@ -209,7 +200,7 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
             <div className="mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3">
               <p className="text-sm font-semibold text-red-800">¿Terminar el examen ahora?</p>
               <p className="mt-0.5 text-xs text-red-700">
-                Ya no se podrán registrar ingresos{ventana.faltan > 0 ? ` y los ${ventana.faltan} que no entraron quedan como ausentes` : ''}.
+                Ya no se podrán registrar ingresos{ventana.faltan > 0 ? ` y los ${ventana.faltan} que no entraron quedan como ausentes` : ''}. No se puede deshacer.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
                 <button
@@ -229,34 +220,6 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
                   className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
                   {trabajando === 'terminar' ? 'Terminando...' : 'Sí, terminar'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Confirmacion de "Se termino por error": el examen vuelve a quedar en curso. */}
-          {confirmar === 'reanudar' && terminado && ventana.puede_reanudar && (
-            <div className="mt-3 rounded-lg border border-gray-300 bg-gray-50 px-4 py-3">
-              <p className="text-sm font-semibold text-gray-800">¿Reanudar el examen?</p>
-              <p className="mt-0.5 text-xs text-gray-600">Vuelve a quedar en curso hasta que se cumpla su duración.</p>
-              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setConfirmar('')}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-                >
-                  No
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(trabajando)}
-                  onClick={async () => {
-                    await llamar(() => api.post(`/control-ingreso/examenes/${examenId}/reanudar`), 'reanudar');
-                    setConfirmar('');
-                  }}
-                  className="bg-exito rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-                >
-                  {trabajando === 'reanudar' ? 'Reanudando...' : 'Sí, reanudar'}
                 </button>
               </div>
             </div>
