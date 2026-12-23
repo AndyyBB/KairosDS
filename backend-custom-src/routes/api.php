@@ -108,6 +108,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/examenes/{examen}/tardios', [ControlIngresoController::class, 'tardios'])->middleware('permiso:control_ingreso.registrar');
         Route::post('/examenes/{examen}/iniciar', [ControlIngresoController::class, 'iniciarExamen'])->middleware('permiso:control_ingreso.registrar');
         Route::post('/examenes/{examen}/deshacer-inicio', [ControlIngresoController::class, 'deshacerInicio'])->middleware('permiso:control_ingreso.registrar');
+        // "Terminar examen" y "Se termino por error".
+        Route::post('/examenes/{examen}/terminar', [ControlIngresoController::class, 'terminarExamen'])->middleware('permiso:control_ingreso.registrar');
+        Route::post('/examenes/{examen}/reanudar', [ControlIngresoController::class, 'reanudarExamen'])->middleware('permiso:control_ingreso.registrar');
         Route::get('/examenes/{examen}/buscar-estudiante', [ControlIngresoController::class, 'buscarPorNombre'])->middleware('permiso:control_ingreso.registrar');
         Route::get('/examenes/{examen}/faltantes', [ControlIngresoController::class, 'faltantes'])->middleware('permiso:control_ingreso.ver');
 

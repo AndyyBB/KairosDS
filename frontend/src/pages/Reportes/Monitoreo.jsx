@@ -167,7 +167,7 @@ export default function Monitoreo() {
   let estadoClase = 'border-amber-300 bg-amber-50 text-amber-900';
   if (v && terminado) {
     estadoTexto = 'Examen terminado';
-    estadoDetalle = `Terminó a las ${v.fin}.`;
+    estadoDetalle = v.terminado_manual ? `Lo terminó ${v.terminado_por ?? 'un usuario'} a las ${v.fin}.` : `Terminó a las ${v.fin}.`;
     estadoClase = 'border-gray-300 bg-gray-50 text-gray-700';
   } else if (v?.iniciado) {
     estadoTexto = 'Examen en curso';

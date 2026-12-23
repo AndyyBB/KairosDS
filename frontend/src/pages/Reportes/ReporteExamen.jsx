@@ -85,13 +85,15 @@ export default function ReporteExamen() {
       const inicio = ex.inicio_real
         ? `Inicio del examen: ${ex.inicio_real}${ex.iniciado_por ? ` (${ex.iniciado_por})` : ''}`
         : 'No se tocó "Iniciar examen"';
+      // "Terminar examen": se dio por terminado antes de cumplir su duracion.
+      const termino = ex.terminado_por ? ` Terminado a las ${ex.fin} por ${ex.terminado_por}` : '';
 
       setReporte({
         titulo: 'Reporte de examen',
         subtitulo: `${ex.tipo ? `${ex.tipo} de ` : ''}${ex.asignatura}, ${ex.fecha} de ${ex.hora} a ${ex.fin} (${ex.duracion} min), ${ex.ambientes}`,
         filtros: [`Examen: ${etiquetaExamen(ex)}`],
         resumen: [
-          `Docente: ${ex.docente ?? '—'}. ${inicio}.`,
+          `Docente: ${ex.docente ?? '—'}. ${inicio}.${termino ? `${termino}.` : ''}`,
           `Habilitados: ${r.habilitados}. Asistentes: ${r.asistentes} (${r.porcentaje_asistencia}), de ellos ${r.a_tiempo} a tiempo y ${r.tardios} tardíos. Ausentes: ${r.ausentes} (${r.porcentaje_ausentismo}).`,
           ...(r.primer_ingreso
             ? [`Ingreso: el primero a las ${r.primer_ingreso} y el último a las ${r.ultimo_ingreso}${r.duracion_ingreso !== null ? ` (duró ${r.duracion_ingreso} min)` : ''}.`]
@@ -104,7 +106,7 @@ export default function ReporteExamen() {
         panel: (
           <>
             <p className="mb-4 text-sm text-gray-600">
-              Docente: <b className="text-gray-800">{ex.docente ?? '—'}</b>. {inicio}.
+              Docente: <b className="text-gray-800">{ex.docente ?? '—'}</b>. {inicio}.{termino && `${termino}.`}
               {r.primer_ingreso && (
                 <>
                   {' '}Ingreso de {r.primer_ingreso} a {r.ultimo_ingreso}

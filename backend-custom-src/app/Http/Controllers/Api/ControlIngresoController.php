@@ -1061,6 +1061,60 @@ class ControlIngresoController extends Controller
         ]);
     }
 
+    // "Terminar examen": el examen se da por terminado ahora (por ejemplo, cuando todos
+    // entregaron). Desde ese momento ya no se registran ingresos y los que no entraron quedan
+    // como ausentes.
+    public function terminarExamen(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        if ($terminado = $this->respuestaTerminado($examen)) {
+            return $terminado;
+        }
+        if (! $examen->iniciado_en) {
+            return response()->json([
+                'message' => 'Primero inicia el examen.',
+                'ventana' => $this->ventana($examen),
+            ], 422);
+        }
+        $examen->forceFill(['terminado_en' => Carbon::now(), 'terminado_por' => $request->user()->id])->save();
+        Historial::registrar('Terminar examen', 'Control de ingreso',
+            'Terminó el examen '.$this->nombreExamen($examen).'.', $examen);
+        $ventana = $this->ventana($examen->fresh(['materia', 'cerradoPor', 'iniciadoPor', 'terminadoPor']));
+
+        return response()->json([
+            'message' => "Examen terminado a las {$ventana['fin']}. Ya no se registran ingresos.",
+            'ventana' => $ventana,
+        ]);
+    }
+
+    // "Se termino por error": vuelve a quedar en curso, solo si todavia no se cumplio su duracion.
+    public function reanudarExamen(Request $request, Examen $examen)
+    {
+        if ($sinPermiso = self::sinPermisoControl($request, $examen)) {
+            return $sinPermiso;
+        }
+        if (! $examen->terminado_en) {
+            return response()->json(['message' => 'El examen no fue terminado a mano.', 'ventana' => $this->ventana($examen)], 422);
+        }
+        if (Carbon::now()->greaterThanOrEqualTo($examen->finPorDuracion())) {
+            return response()->json([
+                'message' => 'Ya pasó la hora en que el examen terminaba por su duración ('.$examen->finPorDuracion()->format('H:i').'). No se puede reanudar.',
+                'ventana' => $this->ventana($examen),
+            ], 422);
+        }
+        $examen->forceFill(['terminado_en' => null, 'terminado_por' => null])->save();
+        Historial::registrar('Reanudar examen', 'Control de ingreso',
+            'Reanudó el examen '.$this->nombreExamen($examen).' (se terminó por error).', $examen);
+        $ventana = $this->ventana($examen->fresh(['materia', 'cerradoPor', 'iniciadoPor', 'terminadoPor']));
+
+        return response()->json([
+            'message' => "El examen sigue en curso hasta las {$ventana['fin']}.",
+            'ventana' => $ventana,
+        ]);
+    }
+
     // "Datos del estudiante" con un NOMBRE: estudiantes cuyo nombre tiene todas las palabras
     // escritas (sin importar mayusculas ni tildes). Primero los habilitados de este examen.
     public function buscarPorNombre(Request $request, Examen $examen)
@@ -1207,7 +1261,7 @@ class ControlIngresoController extends Controller
     // Incluye el lapso de ingreso: desde el primer ingreso hasta el cierre.
     private function ventana(Examen $examen): array
     {
-        $examen->loadMissing(['cerradoPor', 'iniciadoPor']);
+        $examen->loadMissing(['cerradoPor', 'iniciadoPor', 'terminadoPor']);
         $d = Ingreso::query()
             ->whereHas('habilitacion', fn ($q) => $q->where('examen_id', $examen->id))
             ->toBase()
@@ -1244,6 +1298,10 @@ class ControlIngresoController extends Controller
             'fin_iso' => $finExamen->toIso8601String(),
             'duracion_examen' => (int) $examen->duracion_min,
             'terminado' => Carbon::now()->greaterThanOrEqualTo($finExamen),
+            // "Terminar examen": terminado a mano, por quien, y si todavia se puede reanudar.
+            'terminado_manual' => (bool) $examen->terminado_en,
+            'terminado_por' => $examen->terminado_en ? $examen->terminadoPor?->nombre_completo : null,
+            'puede_reanudar' => (bool) $examen->terminado_en && Carbon::now()->lt($examen->finPorDuracion()),
             'ingresados' => $ingresados,
             'habilitados' => $habilitados,
             'faltan' => max(0, $habilitados - $ingresados),

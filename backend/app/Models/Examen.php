@@ -43,6 +43,9 @@ class Examen extends Model
         // Iniciar examen (Control de ingreso).
         'iniciado_en',
         'iniciado_por',
+        // "Terminar examen": hora en que se dio por terminado antes de cumplir su duracion.
+        'terminado_en',
+        'terminado_por',
     ];
 
     protected $casts = [
@@ -50,6 +53,7 @@ class Examen extends Model
         'permitir_tardios' => 'boolean',
         'ingreso_cerrado_en' => 'datetime',
         'iniciado_en' => 'datetime',
+        'terminado_en' => 'datetime',
     ];
 
     // Se envia siempre junto al examen para que el estado mostrado coincida
@@ -86,7 +90,19 @@ class Examen extends Model
     // Observacion de la licenciada: el tiempo efectivo del examen corre recien desde que se toca
     // "Iniciar examen". Iniciado, termina a la hora de inicio real + duracion; sin iniciar, a la
     // hora programada + duracion.
+    // "Terminar examen": si se dio por terminado antes, termina a esa hora.
     public function finEfectivo(): Carbon
+    {
+        $tz = 'America/La_Paz';
+        if ($this->terminado_en) {
+            return Carbon::parse($this->terminado_en)->setTimezone($tz);
+        }
+
+        return $this->finPorDuracion();
+    }
+
+    // Fin por la duracion (sin contar "Terminar examen"): inicio real (o programado) + duracion.
+    public function finPorDuracion(): Carbon
     {
         $tz = 'America/La_Paz';
         $inicio = $this->iniciado_en
@@ -206,6 +222,12 @@ class Examen extends Model
     public function iniciadoPor(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'iniciado_por');
+    }
+
+    // Quien toco "Terminar examen".
+    public function terminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'terminado_por');
     }
 
     // Carrera principal del examen (la primera elegida).

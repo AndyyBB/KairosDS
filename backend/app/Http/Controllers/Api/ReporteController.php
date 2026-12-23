@@ -158,7 +158,7 @@ class ReporteController extends Controller
 
     private function datosExamenCompleto(Request $request, Examen $examen): array
     {
-        $examen->loadMissing(['materia', 'ambiente', 'ambientes', 'creador', 'iniciadoPor']);
+        $examen->loadMissing(['materia', 'ambiente', 'ambientes', 'creador', 'iniciadoPor', 'terminadoPor']);
 
         $habilitaciones = Habilitacion::with(['estudiante.carreras', 'estudiante.carrera'])
             ->where('examen_id', $examen->id)
@@ -250,6 +250,8 @@ class ReporteController extends Controller
                 'fin' => $fin->format('H:i'),
                 'inicio_real' => $iniciado?->format('H:i'),
                 'iniciado_por' => $examen->iniciadoPor?->nombre_completo,
+                // "Terminar examen": terminado a mano antes de cumplir su duracion.
+                'terminado_por' => $examen->terminado_en ? ($examen->terminadoPor?->nombre_completo ?? 'un usuario') : null,
             ],
             'resumen' => [
                 'habilitados' => $habilitados,

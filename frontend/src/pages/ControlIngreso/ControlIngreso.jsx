@@ -30,6 +30,9 @@ const TONOS = {
   exito: { fondo: 'bg-green-50', borde: 'border-green-300', texto: 'text-green-800', icono: 'bg-green-500' },
   aviso: { fondo: 'bg-amber-50', borde: 'border-amber-300', texto: 'text-amber-900', icono: 'bg-amber-600' },
   error: { fondo: 'bg-red-50', borde: 'border-red-300', texto: 'text-red-800', icono: 'bg-red-600' },
+  // Verificado y habilitado, pero todavia sin registrar: en AZUL para diferenciarlo del ingreso ya
+  // registrado (verde).
+  pendiente: { fondo: 'bg-blue-50', borde: 'border-blue-300', texto: 'text-blue-800', icono: 'bg-blue-600' },
 };
 
 function IconoMetodo({ id, size = 16 }) {
@@ -660,7 +663,7 @@ export default function ControlIngreso() {
                   : habilitado && enOtroExamen
                     ? { tono: 'aviso', titulo: 'Está rindiendo otro examen', detalle: 'No puede ingresar a dos exámenes a la vez.' }
                     : habilitado
-                      ? { tono: 'exito', titulo: 'Habilitado', detalle: 'Identidad verificada. Puede registrar su ingreso.' }
+                      ? { tono: 'pendiente', titulo: 'Habilitado', detalle: 'Identidad verificada. Falta registrar su ingreso.' }
                       : { tono: 'error', titulo: 'No habilitado', detalle: resultado.motivo ? `Motivo: ${resultado.motivo}` : 'El estudiante no está habilitado para este examen.' };
   // Intento que quedo en la central de riesgos (se puede abrir para registrar la incidencia).
   const riesgoActual = noEncontrado?.riesgo ?? resultado?.riesgo ?? null;
@@ -907,7 +910,7 @@ export default function ControlIngreso() {
         <div ref={tarjetaRef} className={`bg-white rounded-2xl border shadow-md mb-5 overflow-hidden ${TONOS[estado.tono].borde}`}>
           <div className={`flex flex-wrap items-center gap-3 px-4 sm:px-5 py-4 ${TONOS[estado.tono].fondo}`} role="status" aria-live="polite">
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${TONOS[estado.tono].icono}`}>
-              {estado.tono === 'exito' ? <CheckIcon size={22} /> : estado.tono === 'aviso' ? <AlertaIcon size={22} /> : <XIcon size={22} />}
+              {estado.tono === 'exito' || estado.tono === 'pendiente' ? <CheckIcon size={22} /> : estado.tono === 'aviso' ? <AlertaIcon size={22} /> : <XIcon size={22} />}
             </span>
             <div className="flex-1 min-w-[12rem]">
               <p className={`text-lg font-bold ${TONOS[estado.tono].texto}`}>{estado.titulo}</p>

@@ -50,6 +50,8 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
   const ahora = useAhora(ventana);
   const [trabajando, setTrabajando] = useState('');
   const [confirmarDeshacer, setConfirmarDeshacer] = useState(false);
+  // "Terminar examen" y "Se termino por error": cada uno con su confirmacion.
+  const [confirmar, setConfirmar] = useState('');
   const [verFaltantes, setVerFaltantes] = useState(false);
 
   if (!ventana) return null;
@@ -70,7 +72,9 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
   if (terminado) {
     tono = 'cerrado';
     titulo = 'Examen terminado';
-    detalle = `Terminó a las ${ventana.fin}.`;
+    detalle = ventana.terminado_manual
+      ? `Lo terminó ${ventana.terminado_por ?? 'un usuario'} a las ${ventana.fin}. Los que no entraron quedan como ausentes.`
+      : `Terminó a las ${ventana.fin}.`;
   } else if (ventana.estado === 'cerrado') {
     titulo = 'Ingreso cerrado';
     detalle = `Lo cerró ${ventana.cerrado_por ?? 'un usuario'} a las ${ventana.cierre}. Quien llegue queda en la central de riesgos.`;
@@ -162,14 +166,14 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
           )}
 
           {/* Acciones: botones pequenos, separados y con aire. */}
-          {(ventana.faltan > 0 || !terminado) && (
+          {(ventana.faltan > 0 || !terminado || ventana.puede_reanudar) && !confirmar && !confirmarDeshacer && (
           <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-black/5 pt-3">
             {ventana.faltan > 0 && (
               <button type="button" onClick={() => setVerFaltantes(true)} className={`${accion} border-kairos-200 text-kairos-700 hover:bg-kairos-50`}>
                 Ver quiénes faltan ({ventana.faltan})
               </button>
             )}
-            {iniciado && !terminado && !confirmarDeshacer && (
+            {iniciado && !terminado && (
               <button
                 type="button"
                 onClick={() => setConfirmarDeshacer(true)}
@@ -178,7 +182,84 @@ export default function EstadoIngreso({ examenId, ventana, puedeGestionar, onCam
                 Se inició por error
               </button>
             )}
+            {/* Terminar el examen antes de cumplir su duracion: accion de riesgo (rojo). */}
+            {iniciado && !terminado && (
+              <button
+                type="button"
+                onClick={() => setConfirmar('terminar')}
+                className={`${accion} border-red-500 text-red-700 hover:bg-red-50`}
+              >
+                Terminar examen
+              </button>
+            )}
+            {terminado && ventana.puede_reanudar && (
+              <button
+                type="button"
+                onClick={() => setConfirmar('reanudar')}
+                className={`${accion} border-gray-300 text-gray-600 hover:bg-gray-50 sm:ml-auto`}
+              >
+                Se terminó por error
+              </button>
+            )}
           </div>
+          )}
+
+          {/* Confirmacion de "Terminar examen" en su propio recuadro. */}
+          {confirmar === 'terminar' && iniciado && !terminado && (
+            <div className="mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3">
+              <p className="text-sm font-semibold text-red-800">¿Terminar el examen ahora?</p>
+              <p className="mt-0.5 text-xs text-red-700">
+                Ya no se podrán registrar ingresos{ventana.faltan > 0 ? ` y los ${ventana.faltan} que no entraron quedan como ausentes` : ''}.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setConfirmar('')}
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                >
+                  No, seguir
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(trabajando)}
+                  onClick={async () => {
+                    await llamar(() => api.post(`/control-ingreso/examenes/${examenId}/terminar`), 'terminar');
+                    setConfirmar('');
+                  }}
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                >
+                  {trabajando === 'terminar' ? 'Terminando...' : 'Sí, terminar'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Confirmacion de "Se termino por error": el examen vuelve a quedar en curso. */}
+          {confirmar === 'reanudar' && terminado && ventana.puede_reanudar && (
+            <div className="mt-3 rounded-lg border border-gray-300 bg-gray-50 px-4 py-3">
+              <p className="text-sm font-semibold text-gray-800">¿Reanudar el examen?</p>
+              <p className="mt-0.5 text-xs text-gray-600">Vuelve a quedar en curso hasta que se cumpla su duración.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setConfirmar('')}
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                >
+                  No
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(trabajando)}
+                  onClick={async () => {
+                    await llamar(() => api.post(`/control-ingreso/examenes/${examenId}/reanudar`), 'reanudar');
+                    setConfirmar('');
+                  }}
+                  className="bg-exito rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {trabajando === 'reanudar' ? 'Reanudando...' : 'Sí, reanudar'}
+                </button>
+              </div>
+            </div>
           )}
 
           {/* Confirmacion de "Deshacer inicio" en su propio recuadro. */}

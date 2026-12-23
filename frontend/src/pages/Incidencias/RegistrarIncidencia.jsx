@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
 import { primerError } from '../../api/errores';
 import Encabezado from '../../components/Encabezado';
@@ -95,6 +95,24 @@ export default function RegistrarIncidencia() {
               <span className="rounded-full bg-amber-100 px-3 py-1 font-medium text-amber-800">{sinIncidencia} sin incidencia</span>
             </div>
           </div>
+
+          {/* Cuando todos los intentos ya tienen su incidencia (la ventana de Control de ingreso
+              la registra en el momento y el ingreso tardio la registra el sistema), aqui no queda
+              nada por registrar: se explica y se indica donde registrar otras incidencias. */}
+          {!cargandoIntentos && sinIncidencia === 0 && (
+            <div className="mb-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <p className="font-semibold">
+                {intentos.length ? 'Todos los intentos de este examen ya tienen su incidencia registrada.' : 'Este examen no tiene intentos de ingreso indebido.'}
+              </p>
+              <p className="mt-1 text-green-900">
+                {intentos.length ? 'Con "Ver detalle" puedes revisarlas o agregarles evidencias. ' : ''}
+                Para registrar algo que pasó durante el examen usa{' '}
+                <Link to="/incidencias/situacion" className="font-semibold underline">Registrar situación excepcional</Link> (uso de celular,
+                malestar, cambio de ambiente) o{' '}
+                <Link to="/incidencias/expulsion" className="font-semibold underline">Registrar expulsión</Link>.
+              </p>
+            </div>
+          )}
 
           <div className="grid gap-2 sm:grid-cols-2 mb-3">
             <input
