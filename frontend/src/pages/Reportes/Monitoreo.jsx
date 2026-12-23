@@ -51,7 +51,7 @@ function TarjetaExamen({ examen, elegido, onElegir }) {
       type="button"
       onClick={onElegir}
       aria-pressed={elegido}
-      className={`w-full rounded-xl border-2 px-4 py-3 text-left transition ${
+      className={`flex h-full w-full flex-col rounded-xl border-2 px-4 py-3 text-left transition ${
         elegido ? 'border-kairos-500 bg-kairos-50/60' : 'border-gray-200 bg-white hover:border-kairos-300'
       }`}
     >
@@ -69,6 +69,80 @@ function TarjetaExamen({ examen, elegido, onElegir }) {
         Ingresaron <b>{examen.ingresados}</b> de {examen.habilitados}
       </span>
     </button>
+  );
+}
+
+// Los examenes de hoy en UNA sola fila que se desliza a la izquierda o a la derecha (con las
+// flechas, con el dedo en el celular o con la rueda del mouse), asi no se acumulan en varias filas.
+function Deslizador({ examenes, examenId, onElegir }) {
+  const fila = useRef(null);
+  const [extremos, setExtremos] = useState({ inicio: true, fin: true });
+
+  const medir = useCallback(() => {
+    const f = fila.current;
+    if (!f) return;
+    setExtremos({ inicio: f.scrollLeft <= 4, fin: f.scrollLeft + f.clientWidth >= f.scrollWidth - 4 });
+  }, []);
+
+  useEffect(() => {
+    medir();
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, [medir, examenes.length]);
+
+  // El examen elegido queda a la vista.
+  useEffect(() => {
+    const f = fila.current;
+    const el = f?.querySelector(`[data-examen="${examenId}"]`);
+    if (!el) return;
+    // Solo se mueve la fila (no la pagina).
+    if (el.offsetLeft < f.scrollLeft || el.offsetLeft + el.offsetWidth > f.scrollLeft + f.clientWidth) {
+      f.scrollTo({ left: Math.max(0, el.offsetLeft - 8), behavior: 'smooth' });
+    }
+  }, [examenId, examenes.length]);
+
+  function mover(sentido) {
+    const f = fila.current;
+    if (f) f.scrollBy({ left: sentido * Math.max(260, f.clientWidth * 0.8), behavior: 'smooth' });
+  }
+
+  const flecha = (sentido, oculta) => (
+    <button
+      type="button"
+      onClick={() => mover(sentido)}
+      disabled={oculta}
+      aria-label={sentido < 0 ? 'Exámenes anteriores' : 'Exámenes siguientes'}
+      className={`absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 shadow-md transition hover:bg-gray-50 sm:flex ${
+        sentido < 0 ? '-left-3' : '-right-3'
+      } ${oculta ? 'pointer-events-none opacity-0' : ''}`}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={sentido < 0 ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} />
+      </svg>
+    </button>
+  );
+
+  return (
+    <div className="relative mb-5">
+      {flecha(-1, extremos.inicio)}
+      <div
+        ref={fila}
+        onScroll={medir}
+        className="deslizador relative flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-2"
+      >
+        {examenes.map((e) => (
+          <div key={e.id} data-examen={String(e.id)} className="w-[82%] shrink-0 snap-start sm:w-72">
+            <TarjetaExamen examen={e} elegido={String(e.id) === examenId} onElegir={() => onElegir(e.id)} />
+          </div>
+        ))}
+      </div>
+      {flecha(1, extremos.fin)}
+      {examenes.length > 1 && (
+        <p className="mt-1 text-center text-[11px] text-gray-400">
+          {examenes.length} exámenes hoy. Desliza a la izquierda o a la derecha para ver los demás.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -198,11 +272,7 @@ export default function Monitoreo() {
         </div>
       ) : (
         <>
-          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {examenes.map((e) => (
-              <TarjetaExamen key={e.id} examen={e} elegido={String(e.id) === examenId} onElegir={() => elegir(e.id)} />
-            ))}
-          </div>
+          <Deslizador examenes={examenes} examenId={examenId} onElegir={elegir} />
 
           {!datos ? (
             examenId && <p className="text-sm text-gray-500">Cargando monitoreo...</p>

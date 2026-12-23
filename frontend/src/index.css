@@ -361,3 +361,9 @@ html.dark .logo-kairos { filter: brightness(1.4) saturate(1.1); }
    quedaba oculta. 100dvh es el alto realmente visible; el pie respeta la zona segura. */
 .menu-lateral { height: 100vh; height: 100dvh; }
 .menu-pie { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+
+/* Monitoreo: fila de examenes que se desliza (barra de desplazamiento fina). */
+.deslizador { scrollbar-width: thin; scrollbar-color: rgb(62 189 185 / 0.45) transparent; }
+.deslizador::-webkit-scrollbar { height: 6px; }
+.deslizador::-webkit-scrollbar-thumb { background: rgb(62 189 185 / 0.45); border-radius: 9999px; }
+.deslizador::-webkit-scrollbar-track { background: transparent; }
